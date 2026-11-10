@@ -1,3 +1,4 @@
+import 'package:block_voluntariado/feature/auth/presentation/register_page.dart';
 import 'package:flutter/material.dart';
 
 
@@ -44,7 +45,7 @@ class _AuthPage extends State<AuthPage> {
                   Padding(
                     padding: const EdgeInsets.only(right: 20, left: 20),
                     child: FilledButton(onPressed: (){
-                     
+                     Navigator.push(context, MaterialPageRoute(builder: (context)=> Registerpage()));
                     }, child: Text("Registrarse como ONG",
                     style: TextStyle(fontSize: 15)
                   )),
