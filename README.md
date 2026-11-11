@@ -27,3 +27,6 @@ y a los voluntarios explorar oportunidades a nivel nacional.
 - `main`: versión estable.
 - `develop`: integración de features.
 - `feature/*`: una rama por funcionalidad, que se une a `develop` mediante Pull Request.
+
+## Como descargarlo
+al descargar un nuevo proyecto desde GitHUb ejecutar `flutter pub get`, para descargar el mapa de rutas, es como el npm install en Node.js
