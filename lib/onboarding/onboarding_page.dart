@@ -1,3 +1,4 @@
+import 'package:block_voluntariado/feature/auth/presentation/auth_page.dart';
 import 'package:flutter/material.dart';
 
 
@@ -42,7 +43,9 @@ class Onboarding extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 30, right: 20, left: 20),
             child: SizedBox(
               width: double.infinity,
-              child: FilledButton(onPressed: (){}, child: Text("Empezar"))
+              child: FilledButton(onPressed: (){
+                Navigator.push(context, MaterialPageRoute(builder: (context)=> AuthPage()));
+              }, child: Text("Empezar"))
               
               ),
           )
