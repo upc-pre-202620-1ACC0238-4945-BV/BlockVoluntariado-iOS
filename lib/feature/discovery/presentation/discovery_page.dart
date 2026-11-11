@@ -2,16 +2,16 @@ import 'package:block_voluntariado/feature/discovery/domain/volunteering.dart';
 import 'package:block_voluntariado/feature/discovery/presentation/discovery_view_model.dart';
 import 'package:flutter/material.dart';
 
-class Homepage extends StatefulWidget {
+class DiscoveryPage extends StatefulWidget {
 
-  final HomeViewModel viewModel;
-  const Homepage({super.key, required this.viewModel});
+  final DiscoveryViewModel viewModel;
+  const DiscoveryPage({super.key, required this.viewModel});
 
   @override
-  State<Homepage> createState() => _Homepage();
+  State<DiscoveryPage> createState() => _DiscoveryPage();
 }
 
-class _Homepage extends State<Homepage> {
+class _DiscoveryPage extends State<DiscoveryPage> {
   
   @override
    void initState(){
@@ -23,8 +23,8 @@ class _Homepage extends State<Homepage> {
  
   
   Widget build(BuildContext context) {
-    // recibe la data de viewModel para usarla dentro de _HomePage
-    HomeViewModel viewModel = widget.viewModel;
+    // recibe la data de viewModel para usarla dentro de _DiscoveryPage
+    DiscoveryViewModel viewModel = widget.viewModel;
     return ListenableBuilder(
         listenable: viewModel,
         builder: (context, child){

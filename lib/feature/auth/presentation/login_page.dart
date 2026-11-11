@@ -1,3 +1,4 @@
+import 'package:block_voluntariado/main_page.dart';
 import 'package:flutter/material.dart';
 
 class LoginPage extends StatefulWidget {
@@ -73,7 +74,7 @@ class _LoginPage extends State<LoginPage> {
             Padding(
               padding: const EdgeInsets.only(right: 20, left: 20, bottom: 30),
               child: FilledButton(onPressed: (){
-              
+                Navigator.push(context, MaterialPageRoute(builder: (context)=> Mainpage()));
               }, child: Text("Iniciar Sesion")),
             )
 

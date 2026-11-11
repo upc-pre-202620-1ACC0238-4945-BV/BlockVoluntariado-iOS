@@ -4,11 +4,11 @@ import 'package:block_voluntariado/feature/discovery/domain/volunteering.dart';
 import 'package:flutter/material.dart';
 
 
-class HomeViewModel extends ChangeNotifier{
+class DiscoveryViewModel extends ChangeNotifier{
 
     final GetVolunteeringUseCase useCase;
 
-    HomeViewModel({required this.useCase});
+    DiscoveryViewModel({required this.useCase});
 
     // estados
     List<Volunteering> volunteering = [];
