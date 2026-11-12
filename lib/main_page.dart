@@ -3,6 +3,7 @@ import 'package:block_voluntariado/feature/discovery/domain/volunteering_reposit
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_repository_impl.dart';
 import 'package:block_voluntariado/feature/discovery/presentation/discovery_page.dart';
 import 'package:block_voluntariado/feature/discovery/presentation/discovery_view_model.dart';
+import 'package:block_voluntariado/feature/volunteering/presentation/volunteering_page.dart';
 import 'package:flutter/material.dart';
 
 class Mainpage extends StatefulWidget {
@@ -29,9 +30,8 @@ class _MainpageState extends State<Mainpage> {
     viewModel = DiscoveryViewModel(useCase: useCase);
     pages = [
       DiscoveryPage(viewModel: viewModel,),
-      Text("Mis Voluntariados"),
-      Text("Crear"),
-      
+      const Center(child: Text("Mis Voluntariados")),
+      const VolunteeringPage(),
     ];
   }
 
