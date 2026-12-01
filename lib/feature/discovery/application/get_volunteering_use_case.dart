@@ -1,11 +1,12 @@
 import 'package:block_voluntariado/feature/discovery/domain/volunteering.dart';
 import 'package:block_voluntariado/feature/discovery/domain/volunteering_repository.dart';
 
-class GetVolunteeringUseCase{    
-    final Volunteeringrepository repository; //atributo
-    const new({required this.repository}); //constructor
+class GetVolunteeringUseCase {
+  final Volunteeringrepository repository;
 
-    Future<List<Volunteering>> execute() async {
-        return await repository.getVolunteering();
-    }
-} 
+  const GetVolunteeringUseCase({required this.repository});
+
+  Future<List<Volunteering>> execute() {
+    return repository.getVolunteering();
+  }
+}
