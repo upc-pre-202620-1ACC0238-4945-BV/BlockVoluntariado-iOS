@@ -20,23 +20,29 @@ class AppSettings extends ChangeNotifier {
   ThemeMode get themeMode => _darkMode ? ThemeMode.dark : ThemeMode.light;
 
   Future<void> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    _languageCode = prefs.getString(_keyLanguage) ?? 'en';
-    _darkMode = prefs.getBool(_keyDarkMode) ?? false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _languageCode = prefs.getString(_keyLanguage) ?? 'en';
+      _darkMode = prefs.getBool(_keyDarkMode) ?? false;
+    } catch (_) {}
     notifyListeners();
   }
 
   Future<void> toggleLanguage() async {
     _languageCode = _languageCode == 'en' ? 'es' : 'en';
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyLanguage, _languageCode);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_keyLanguage, _languageCode);
+    } catch (_) {}
     notifyListeners();
   }
 
   Future<void> setDarkMode(bool value) async {
     _darkMode = value;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_keyDarkMode, _darkMode);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_keyDarkMode, _darkMode);
+    } catch (_) {}
     notifyListeners();
   }
 
