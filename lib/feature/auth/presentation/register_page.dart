@@ -1,3 +1,4 @@
+import 'package:block_voluntariado/main_page.dart';
 import 'package:flutter/material.dart';
 
 
@@ -82,7 +83,7 @@ class _Registerpage extends State<Registerpage> {
             Padding(
               padding: const EdgeInsets.only(right: 20, left: 20, bottom: 30),
               child: FilledButton(onPressed: (){
-              //dirige a main_page que es la pagina principal de la app
+              Navigator.push(context, MaterialPageRoute(builder: (context)=> Mainpage()));
            
               }, child: Text("Registrarse")),
             )
