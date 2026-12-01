@@ -149,6 +149,26 @@ class OrganizationActivityApi {
     );
   }
 
+  Future<OrganizationActivity?> getByConvocatoria(int convocatoriaId) async {
+    final getUri = Uri.parse(
+      '${ApiConfig.baseUrl}/v1/actividades/convocatoria/$convocatoriaId',
+    );
+    final getResp = await client
+        .get(getUri, headers: _headers())
+        .timeout(const Duration(seconds: 25));
+
+    if (getResp.statusCode == HttpStatus.notFound) {
+      return null;
+    }
+    if (getResp.statusCode != HttpStatus.ok) {
+      throw Exception('Failed to load activity (${getResp.statusCode})');
+    }
+
+    return OrganizationActivity.fromJson(
+      jsonDecode(getResp.body) as Map<String, dynamic>,
+    );
+  }
+
   Future<OrganizationActivity> startActivity(int actividadId) async {
     final uri = Uri.parse(
       '${ApiConfig.baseUrl}/v1/actividades/$actividadId/iniciar',

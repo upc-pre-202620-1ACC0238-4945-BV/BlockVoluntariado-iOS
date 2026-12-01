@@ -25,7 +25,10 @@ class _VolunteeringPageState extends State<VolunteeringPage> {
   final _districtController = TextEditingController(text: 'Santiago de Surco');
   final _vacanciesController = TextEditingController(text: '20');
   String _cause = 'Environment';
-  DateTime _selectedDate = DateTime.now().add(const Duration(days: 7));
+  DateTime _startDate = DateTime.now().add(const Duration(days: 7));
+  DateTime _endDate = DateTime.now().add(const Duration(days: 7));
+  TimeOfDay _startTime = const TimeOfDay(hour: 9, minute: 0);
+  TimeOfDay _endTime = const TimeOfDay(hour: 13, minute: 0);
   double? _lat;
   double? _lon;
   String? _geocodeNotice;
@@ -82,8 +85,46 @@ class _VolunteeringPageState extends State<VolunteeringPage> {
     }
   }
 
+  String _formatDate(DateTime date) => date.toIso8601String().split('T').first;
+
+  String _formatTime(TimeOfDay time) =>
+      '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+
   Future<void> _submitForm(AppSettings settings) async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    if (_endDate.isBefore(_startDate)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Theme.of(context).colorScheme.error,
+          content: Text(
+            settings.t(
+              'End date cannot be earlier than start date.',
+              'La fecha de fin no puede ser anterior a la de inicio.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final startMinutes = _startTime.hour * 60 + _startTime.minute;
+    final endMinutes = _endTime.hour * 60 + _endTime.minute;
+    if (_formatDate(_startDate) == _formatDate(_endDate) &&
+        endMinutes <= startMinutes) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Theme.of(context).colorScheme.error,
+          content: Text(
+            settings.t(
+              'End time must be after start time.',
+              'La hora de fin debe ser posterior a la hora de inicio.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
 
     final session = getIt<SessionManager>().current;
     if (session == null || !session.isAuthenticated) {
@@ -101,7 +142,6 @@ class _VolunteeringPageState extends State<VolunteeringPage> {
     }
 
     setState(() => _isSubmitting = true);
-    final formattedDate = _selectedDate.toIso8601String().split('T').first;
     final orgId = session.userId;
     final vacancies = int.tryParse(_vacanciesController.text.trim()) ?? 20;
 
@@ -112,10 +152,10 @@ class _VolunteeringPageState extends State<VolunteeringPage> {
         description: _descriptionController.text.trim(),
         causeType: _cause,
         totalVacancies: vacancies < 1 ? 1 : vacancies,
-        startDate: formattedDate,
-        endDate: formattedDate,
-        startTime: '09:00',
-        endTime: '13:00',
+        startDate: _formatDate(_startDate),
+        endDate: _formatDate(_endDate),
+        startTime: _formatTime(_startTime),
+        endTime: _formatTime(_endTime),
         addressLine: _addressController.text.trim(),
         district: _districtController.text.trim(),
         latitude: _lat,
@@ -286,22 +326,101 @@ class _VolunteeringPageState extends State<VolunteeringPage> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: _selectedDate,
-                          firstDate: DateTime.now(),
-                          lastDate: DateTime.now().add(const Duration(days: 730)),
-                        );
-                        if (picked != null) {
-                          setState(() => _selectedDate = picked);
-                        }
-                      },
-                      icon: const Icon(CupertinoIcons.calendar, size: 17),
-                      label: Text(
-                        '${settings.t('Date', 'Fecha')}: ${_selectedDate.toIso8601String().split('T').first}',
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              final picked = await showDatePicker(
+                                context: context,
+                                initialDate: _startDate,
+                                firstDate: DateTime.now(),
+                                lastDate:
+                                    DateTime.now().add(const Duration(days: 730)),
+                              );
+                              if (picked != null) {
+                                setState(() {
+                                  _startDate = picked;
+                                  if (_endDate.isBefore(picked)) {
+                                    _endDate = picked;
+                                  }
+                                });
+                              }
+                            },
+                            icon: const Icon(CupertinoIcons.calendar, size: 16),
+                            label: Text(
+                              '${settings.t('Start', 'Inicio')}: ${_formatDate(_startDate)}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              final picked = await showDatePicker(
+                                context: context,
+                                initialDate: _endDate.isBefore(_startDate)
+                                    ? _startDate
+                                    : _endDate,
+                                firstDate: _startDate,
+                                lastDate:
+                                    DateTime.now().add(const Duration(days: 730)),
+                              );
+                              if (picked != null) {
+                                setState(() => _endDate = picked);
+                              }
+                            },
+                            icon: const Icon(CupertinoIcons.calendar, size: 16),
+                            label: Text(
+                              '${settings.t('End', 'Fin')}: ${_formatDate(_endDate)}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              final picked = await showTimePicker(
+                                context: context,
+                                initialTime: _startTime,
+                              );
+                              if (picked != null) {
+                                setState(() => _startTime = picked);
+                              }
+                            },
+                            icon: const Icon(CupertinoIcons.clock, size: 16),
+                            label: Text(
+                              '${settings.t('Start time', 'Hora inicio')}: ${_formatTime(_startTime)}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              final picked = await showTimePicker(
+                                context: context,
+                                initialTime: _endTime,
+                              );
+                              if (picked != null) {
+                                setState(() => _endTime = picked);
+                              }
+                            },
+                            icon: const Icon(CupertinoIcons.clock, size: 16),
+                            label: Text(
+                              '${settings.t('End time', 'Hora fin')}: ${_formatTime(_endTime)}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 20),
                     FilledButton(

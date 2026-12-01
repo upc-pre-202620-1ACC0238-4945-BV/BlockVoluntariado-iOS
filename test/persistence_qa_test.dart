@@ -425,6 +425,7 @@ void main() {
                 'convocatoriaId': 33,
                 'volunteerId': 7,
                 'status': 'PENDIENTE',
+                'motivationMessage': 'Quiero ayudar en reforestación',
               }
             ]),
             200,
@@ -496,6 +497,10 @@ void main() {
 
       final applicants = await appApi.getConvocatoriaApplicants(33);
       expect(applicants.first.volunteerId, equals(7));
+      expect(
+        applicants.first.motivation,
+        equals('Quiero ayudar en reforestación'),
+      );
       final accepted = await appApi.acceptApplication(55);
       expect(accepted.status, equals('ACEPTADA'));
 

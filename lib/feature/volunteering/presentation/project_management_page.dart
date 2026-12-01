@@ -109,6 +109,22 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
     final districtCtrl = TextEditingController(text: _project.distrito);
     final addressCtrl = TextEditingController(text: _project.ubicacion);
     final vacanciesCtrl = TextEditingController(text: _project.totalVacantes);
+    final startDateCtrl = TextEditingController(
+      text: _project.fecha?.isNotEmpty == true
+          ? _project.fecha!
+          : DateTime.now().toIso8601String().split('T').first,
+    );
+    final endDateCtrl = TextEditingController(
+      text: _project.endDate.isNotEmpty
+          ? _project.endDate
+          : startDateCtrl.text,
+    );
+    final startTimeCtrl = TextEditingController(
+      text: _project.horaInicio.isNotEmpty ? _project.horaInicio : '09:00',
+    );
+    final endTimeCtrl = TextEditingController(
+      text: _project.horaFin.isNotEmpty ? _project.horaFin : '13:00',
+    );
     String cause = _project.causaType;
 
     await showDialog<void>(
@@ -176,6 +192,54 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
                     labelText: settings.t('Address', 'Dirección'),
                   ),
                 ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: startDateCtrl,
+                        decoration: InputDecoration(
+                          labelText: settings.t('Start date', 'Fecha inicio'),
+                          hintText: 'YYYY-MM-DD',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: endDateCtrl,
+                        decoration: InputDecoration(
+                          labelText: settings.t('End date', 'Fecha fin'),
+                          hintText: 'YYYY-MM-DD',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: startTimeCtrl,
+                        decoration: InputDecoration(
+                          labelText: settings.t('Start time', 'Hora inicio'),
+                          hintText: '09:00',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: endTimeCtrl,
+                        decoration: InputDecoration(
+                          labelText: settings.t('End time', 'Hora fin'),
+                          hintText: '13:00',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -196,16 +260,10 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
                     description: descCtrl.text.trim(),
                     causeType: cause,
                     totalVacancies: vacancies < 1 ? 1 : vacancies,
-                    startDate: _project.fecha?.isNotEmpty == true
-                        ? _project.fecha!
-                        : DateTime.now().toIso8601String().split('T').first,
-                    endDate: _project.endDate.isNotEmpty
-                        ? _project.endDate
-                        : (_project.fecha?.isNotEmpty == true
-                            ? _project.fecha!
-                            : DateTime.now().toIso8601String().split('T').first),
-                    startTime: _project.horaInicio,
-                    endTime: _project.horaFin,
+                    startDate: startDateCtrl.text.trim(),
+                    endDate: endDateCtrl.text.trim(),
+                    startTime: startTimeCtrl.text.trim(),
+                    endTime: endTimeCtrl.text.trim(),
                     addressLine: addressCtrl.text.trim(),
                     district: districtCtrl.text.trim(),
                     latitude: _project.latitude,
@@ -506,6 +564,27 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        color: scheme.surfaceContainerLow,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        app.motivation.trim().isNotEmpty
+                                            ? '${settings.t('Motivation', 'Motivo')}: ${app.motivation}'
+                                            : settings.t(
+                                                'Motivation: Not specified',
+                                                'Motivo: Sin especificar',
+                                              ),
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: scheme.onSurface,
+                                        ),
                                       ),
                                     ),
                                     if (isPending) ...[

@@ -1,9 +1,11 @@
 import 'package:block_voluntariado/core/app_settings.dart';
 import 'package:block_voluntariado/core/service_locator.dart';
 import 'package:block_voluntariado/core/session_manager.dart';
+import 'package:block_voluntariado/core/theme.dart';
 import 'package:block_voluntariado/core/ui_components.dart';
 import 'package:block_voluntariado/feature/applications/domain/application_item.dart';
 import 'package:block_voluntariado/feature/applications/infrastructure/application_api.dart';
+import 'package:block_voluntariado/feature/volunteering/infrastructure/organization_activity_api.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -19,6 +21,8 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
   bool _isLoading = true;
   String? _errorMessage;
   List<ApplicationItem> _items = [];
+  Map<int, OrganizationActivity?> _activitiesByConvocatoria = {};
+  int? _checkingInConvocatoriaId;
 
   @override
   void initState() {
@@ -32,6 +36,7 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
       if (!mounted) return;
       setState(() {
         _items = [];
+        _activitiesByConvocatoria = {};
         _errorMessage = null;
         _isLoading = false;
       });
@@ -46,9 +51,20 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
       final items = await getIt<ApplicationApi>().getVolunteerApplications(
         session.volunteerId!,
       );
+      final activityMap = <int, OrganizationActivity?>{};
+      for (final app in items) {
+        if (app.status.toUpperCase().contains('ACEPTADA')) {
+          try {
+            activityMap[app.convocatoriaId] =
+                await getIt<OrganizationActivityApi>()
+                    .getByConvocatoria(app.convocatoriaId);
+          } catch (_) {}
+        }
+      }
       if (!mounted) return;
       setState(() {
         _items = items;
+        _activitiesByConvocatoria = activityMap;
         _isLoading = false;
       });
     } catch (e) {
@@ -57,6 +73,65 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
         _errorMessage = e.toString().replaceFirst('Exception: ', '');
         _isLoading = false;
       });
+    }
+  }
+
+  Future<void> _markMyAttendance(
+    AppSettings settings,
+    ApplicationItem item,
+    OrganizationActivity activity,
+  ) async {
+    final volunteerId = getIt<SessionManager>().current?.volunteerId;
+    if (volunteerId == null) return;
+
+    setState(() => _checkingInConvocatoriaId = item.convocatoriaId);
+    try {
+      final existingEntry = activity.asistencias
+          .where((a) => a.volunteerId == volunteerId)
+          .firstOrNull;
+      final updated = await getIt<OrganizationActivityApi>()
+          .recordBulkAttendance(
+        activity.id,
+        [
+          AttendanceEntry(
+            id: existingEntry?.id ?? 0,
+            actividadId: activity.id,
+            postulacionId: item.id,
+            volunteerId: volunteerId,
+            isPresent: true,
+            certifiedHours: existingEntry?.certifiedHours != null &&
+                    existingEntry!.certifiedHours > 0
+                ? existingEntry.certifiedHours
+                : 4,
+            supervisorNotes: existingEntry?.supervisorNotes ??
+                'Student self check-in',
+          ),
+        ],
+      );
+      if (!mounted) return;
+      setState(() {
+        _activitiesByConvocatoria[item.convocatoriaId] = updated;
+        _checkingInConvocatoriaId = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            settings.t(
+              'Attendance marked successfully.',
+              'Tu asistencia fue registrada correctamente.',
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _checkingInConvocatoriaId = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Theme.of(context).colorScheme.error,
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+        ),
+      );
     }
   }
 
@@ -203,6 +278,107 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
                                                 color: scheme.onSurfaceVariant,
                                               ),
                                             ),
+                                            if (item.motivation.trim().isNotEmpty) ...[
+                                              const SizedBox(height: 6),
+                                              Text(
+                                                '${settings.t('Motivation', 'Motivo')}: ${item.motivation}',
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  color: scheme.onSurfaceVariant,
+                                                ),
+                                              ),
+                                            ],
+                                            if (_selectedTab == 'ACEPTADA') ...[
+                                              const SizedBox(height: 10),
+                                              Builder(
+                                                builder: (_) {
+                                                  final activity =
+                                                      _activitiesByConvocatoria[
+                                                          item.convocatoriaId];
+                                                  final volunteerId =
+                                                      getIt<SessionManager>()
+                                                          .current
+                                                          ?.volunteerId;
+                                                  final myEntry = activity
+                                                      ?.asistencias
+                                                      .where((a) =>
+                                                          a.volunteerId ==
+                                                          volunteerId)
+                                                      .firstOrNull;
+                                                  final isPresent =
+                                                      myEntry?.isPresent ??
+                                                          false;
+                                                  final isInProgress =
+                                                      activity?.status ==
+                                                          'EN_CURSO';
+
+                                                  if (activity == null) {
+                                                    return Text(
+                                                      settings.t(
+                                                        'Activity pending initialization by NGO.',
+                                                        'Actividad pendiente de inicio por la ONG.',
+                                                      ),
+                                                      style: TextStyle(
+                                                        fontSize: 12.5,
+                                                        color: scheme
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                    );
+                                                  }
+                                                  if (isPresent) {
+                                                    return Text(
+                                                      settings.t(
+                                                        'Attendance confirmed (${myEntry?.certifiedHours ?? 4}h)',
+                                                        'Asistencia confirmada (${myEntry?.certifiedHours ?? 4}h)',
+                                                      ),
+                                                      style: TextStyle(
+                                                        fontSize: 13,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: BvColors.success,
+                                                      ),
+                                                    );
+                                                  }
+                                                  if (!isInProgress) {
+                                                    return Text(
+                                                      settings.t(
+                                                        'Activity status: ${activity.status}. Waiting for NGO to start.',
+                                                        'Estado de actividad: ${activity.status}. Esperando inicio de la ONG.',
+                                                      ),
+                                                      style: TextStyle(
+                                                        fontSize: 12.5,
+                                                        color: scheme
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                    );
+                                                  }
+                                                  final isBusy =
+                                                      _checkingInConvocatoriaId ==
+                                                          item.convocatoriaId;
+                                                  return FilledButton(
+                                                    onPressed: isBusy
+                                                        ? null
+                                                        : () =>
+                                                            _markMyAttendance(
+                                                              settings,
+                                                              item,
+                                                              activity,
+                                                            ),
+                                                    child: isBusy
+                                                        ? const CupertinoActivityIndicator(
+                                                            color:
+                                                                BvColors.white,
+                                                          )
+                                                        : Text(
+                                                            settings.t(
+                                                              'Mark My Attendance',
+                                                              'Marcar mi asistencia',
+                                                            ),
+                                                          ),
+                                                  );
+                                                },
+                                              ),
+                                            ],
                                             if (_selectedTab == 'PENDIENTE') ...[
                                               const SizedBox(height: 8),
                                               Align(
