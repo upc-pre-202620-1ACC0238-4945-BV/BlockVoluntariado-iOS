@@ -1,10 +1,10 @@
 /// Central API configuration.
-/// On the main deployment branch, [baseUrl] reads from `--dart-define=API_BASE_URL=...`
-/// (update defaultValue with the Render backend URL once deployed).
+/// On the main deployment branch, [baseUrl] defaults to the Render production backend
+/// and can still be overridden at build time via `--dart-define=API_BASE_URL=...`.
 class ApiConfig {
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://YOUR_RENDER_SERVICE.onrender.com/api',
+    defaultValue: 'https://blockvoluntariado-api.onrender.com/api',
   );
   static const String nominatimBaseUrl = 'https://nominatim.openstreetmap.org';
 
