@@ -142,6 +142,76 @@ class ApplicationApi {
     );
   }
 
+  Future<List<ApplicationItem>> getConvocatoriaApplicants(
+    int convocatoriaId,
+  ) async {
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/v1/convocatorias/$convocatoriaId/postulantes',
+    );
+    final response = await client
+        .get(uri, headers: _headers())
+        .timeout(const Duration(seconds: 25));
+
+    if (response.statusCode != HttpStatus.ok) {
+      throw Exception(
+        _extractError(response, 'Failed to load applicants'),
+      );
+    }
+
+    final list = jsonDecode(response.body) as List<dynamic>;
+    return list
+        .map((e) => ApplicationItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<ApplicationItem> acceptApplication(int postulacionId) async {
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/v1/postulaciones/$postulacionId/aceptar',
+    );
+    final response = await client
+        .patch(uri, headers: _headers())
+        .timeout(const Duration(seconds: 25));
+
+    if (response.statusCode != HttpStatus.ok) {
+      throw Exception(
+        _extractError(response, 'Failed to accept application'),
+      );
+    }
+
+    return ApplicationItem.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+  }
+
+  Future<ApplicationItem> rejectApplication(
+    int postulacionId, {
+    String? reason,
+  }) async {
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/v1/postulaciones/$postulacionId/rechazar',
+    );
+    final response = await client
+        .patch(
+          uri,
+          headers: _headers(),
+          body: jsonEncode({
+            if (reason != null && reason.trim().isNotEmpty)
+              'reason': reason.trim(),
+          }),
+        )
+        .timeout(const Duration(seconds: 25));
+
+    if (response.statusCode != HttpStatus.ok) {
+      throw Exception(
+        _extractError(response, 'Failed to reject application'),
+      );
+    }
+
+    return ApplicationItem.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+  }
+
   Future<void> _cacheApplications(List<ApplicationItem> items) async {
     final db = await appDatabase.database;
     await db.transaction((txn) async {

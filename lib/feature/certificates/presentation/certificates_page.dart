@@ -214,10 +214,17 @@ class _CertificatesPageState extends State<CertificatesPage> {
     return ListenableBuilder(
       listenable: settings,
       builder: (context, _) {
+        final isOrganization =
+            getIt<SessionManager>().current?.isOrganization ?? false;
+
         return Scaffold(
           appBar: BvIosHeader(
             title: settings.t('Certificates', 'Certificados'),
-            actions: const [BvAppearanceActions()],
+            actions: [
+              if (!isOrganization)
+                BvRefreshAction(onRefresh: _load, isLoading: _isLoading),
+              const BvAppearanceActions(),
+            ],
           ),
           body: SafeArea(
             child: RefreshIndicator(
@@ -298,114 +305,116 @@ class _CertificatesPageState extends State<CertificatesPage> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  Text(
-                    settings.t('Issued Certificates', 'Certificados Emitidos'),
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurfaceVariant,
+                  if (!isOrganization) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      settings.t('Issued Certificates', 'Certificados Emitidos'),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  if (_isLoading)
-                    const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: CupertinoActivityIndicator(),
-                      ),
-                    )
-                  else if (_loadError != null && _certificates.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Text(
-                        _loadError!,
-                        style: TextStyle(color: scheme.error),
-                      ),
-                    )
-                  else if (_certificates.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Text(
-                        settings.t(
-                          'No certificates issued yet.',
-                          'Aún no tienes certificados emitidos.',
+                    const SizedBox(height: 8),
+                    if (_isLoading)
+                      const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: CupertinoActivityIndicator(),
                         ),
-                        style: TextStyle(color: scheme.onSurfaceVariant),
-                      ),
-                    )
-                  else
-                    BvInsetGroup(
-                      children: _certificates.map((cert) {
-                        return Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(
-                                    CupertinoIcons.checkmark_seal_fill,
-                                    size: 18,
-                                    color: cert.integrityVerified
-                                        ? BvColors.success
-                                        : scheme.error,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      cert.convocatoriaTitle,
+                      )
+                    else if (_loadError != null && _certificates.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(
+                          _loadError!,
+                          style: TextStyle(color: scheme.error),
+                        ),
+                      )
+                    else if (_certificates.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          settings.t(
+                            'No certificates issued yet.',
+                            'Aún no tienes certificados emitidos.',
+                          ),
+                          style: TextStyle(color: scheme.onSurfaceVariant),
+                        ),
+                      )
+                    else
+                      BvInsetGroup(
+                        children: _certificates.map((cert) {
+                          return Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      CupertinoIcons.checkmark_seal_fill,
+                                      size: 18,
+                                      color: cert.integrityVerified
+                                          ? BvColors.success
+                                          : scheme.error,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        cert.convocatoriaTitle,
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                          color: scheme.onSurface,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '${cert.accreditedHours} h',
                                       style: TextStyle(
-                                        fontSize: 15,
+                                        fontSize: 13.5,
                                         fontWeight: FontWeight.w600,
-                                        color: scheme.onSurface,
+                                        color: scheme.primary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${cert.organizationName} · ${cert.issuedAt}',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: CupertinoButton(
+                                    padding: EdgeInsets.zero,
+                                    minSize: 28,
+                                    onPressed: () =>
+                                        _showQrModal(context, cert, settings),
+                                    child: Text(
+                                      settings.t(
+                                        'View QR & SHA-256 Hash',
+                                        'Ver QR y Hash SHA-256',
+                                      ),
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500,
+                                        color: scheme.primary,
                                       ),
                                     ),
                                   ),
-                                  Text(
-                                    '${cert.accreditedHours} h',
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: scheme.primary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${cert.organizationName} · ${cert.issuedAt}',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: scheme.onSurfaceVariant,
                                 ),
-                              ),
-                              const SizedBox(height: 8),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: CupertinoButton(
-                                  padding: EdgeInsets.zero,
-                                  minSize: 28,
-                                  onPressed: () =>
-                                      _showQrModal(context, cert, settings),
-                                  child: Text(
-                                    settings.t(
-                                      'View QR & SHA-256 Hash',
-                                      'Ver QR y Hash SHA-256',
-                                    ),
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                      color: scheme.primary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                    ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                  ],
                 ],
               ),
             ),

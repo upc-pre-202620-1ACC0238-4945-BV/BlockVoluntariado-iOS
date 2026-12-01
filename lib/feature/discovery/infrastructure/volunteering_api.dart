@@ -118,4 +118,114 @@ class VolunteeringApi {
       jsonDecode(publishResp.body) as Map<String, dynamic>,
     );
   }
+
+  Future<List<VolunteeringDto>> getOrganizationVolunteering(
+    int organizationId,
+  ) async {
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/v1/convocatorias/organization/$organizationId',
+    );
+    final response = await client
+        .get(uri, headers: _headers())
+        .timeout(const Duration(seconds: 30));
+
+    if (response.statusCode != HttpStatus.ok) {
+      throw Exception(
+        _extractError(response, 'Failed to load organization opportunities'),
+      );
+    }
+
+    final list = jsonDecode(response.body) as List<dynamic>;
+    return list
+        .map((e) => VolunteeringDto.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<VolunteeringDto> updateVolunteering({
+    required int convocatoriaId,
+    required String title,
+    required String description,
+    required String causeType,
+    required int totalVacancies,
+    required String startDate,
+    required String endDate,
+    required String startTime,
+    required String endTime,
+    required String addressLine,
+    required String district,
+    double? latitude,
+    double? longitude,
+  }) async {
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/v1/convocatorias/$convocatoriaId',
+    );
+    final response = await client
+        .put(
+          uri,
+          headers: _headers(),
+          body: jsonEncode({
+            'title': title,
+            'description': description,
+            'causeType': causeType,
+            'totalVacancies': totalVacancies,
+            'horario': {
+              'startDate': startDate,
+              'endDate': endDate,
+              'startTime': startTime,
+              'endTime': endTime,
+            },
+            'ubicacion': {
+              'district': district,
+              'addressLine': addressLine,
+              'latitude': latitude ?? -12.1041,
+              'longitude': longitude ?? -76.9630,
+            },
+          }),
+        )
+        .timeout(const Duration(seconds: 30));
+
+    if (response.statusCode != HttpStatus.ok) {
+      throw Exception(_extractError(response, 'Failed to update opportunity'));
+    }
+
+    return VolunteeringDto.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+  }
+
+  Future<VolunteeringDto> publishVolunteering(int convocatoriaId) async {
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/v1/convocatorias/$convocatoriaId/publicar',
+    );
+    final response = await client
+        .patch(uri, headers: _headers())
+        .timeout(const Duration(seconds: 30));
+
+    if (response.statusCode != HttpStatus.ok) {
+      throw Exception(
+        _extractError(response, 'Failed to publish opportunity'),
+      );
+    }
+
+    return VolunteeringDto.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+  }
+
+  Future<VolunteeringDto> closeVolunteering(int convocatoriaId) async {
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/v1/convocatorias/$convocatoriaId/cerrar',
+    );
+    final response = await client
+        .patch(uri, headers: _headers())
+        .timeout(const Duration(seconds: 30));
+
+    if (response.statusCode != HttpStatus.ok) {
+      throw Exception(_extractError(response, 'Failed to close opportunity'));
+    }
+
+    return VolunteeringDto.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+  }
 }

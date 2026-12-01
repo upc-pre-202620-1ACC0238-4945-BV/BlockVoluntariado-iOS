@@ -12,6 +12,7 @@ import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_repository_impl.dart';
 import 'package:block_voluntariado/feature/discovery/presentation/discovery_view_model.dart';
 import 'package:block_voluntariado/feature/profile/infrastructure/profile_api.dart';
+import 'package:block_voluntariado/feature/volunteering/infrastructure/organization_activity_api.dart';
 import 'package:get_it/get_it.dart';
 
 final getIt = GetIt.instance;
@@ -47,18 +48,19 @@ void setupDependencies() {
   getIt.registerLazySingleton<GetVolunteeringUseCase>(
     () => GetVolunteeringUseCase(repository: getIt<Volunteeringrepository>()),
   );
+  getIt.registerLazySingleton<ApplicationApi>(
+    () => ApplicationApi(
+      sessionManager: getIt<SessionManager>(),
+      appDatabase: getIt<AppDatabase>(),
+    ),
+  );
   getIt.registerFactory<DiscoveryViewModel>(
     () => DiscoveryViewModel(
       useCase: getIt<GetVolunteeringUseCase>(),
       repository: getIt<Volunteeringrepository>(),
       locationService: getIt<LocationService>(),
-    ),
-  );
-
-  getIt.registerLazySingleton<ApplicationApi>(
-    () => ApplicationApi(
+      applicationApi: getIt<ApplicationApi>(),
       sessionManager: getIt<SessionManager>(),
-      appDatabase: getIt<AppDatabase>(),
     ),
   );
   getIt.registerLazySingleton<CertificateApi>(
@@ -69,5 +71,8 @@ void setupDependencies() {
       sessionManager: getIt<SessionManager>(),
       appDatabase: getIt<AppDatabase>(),
     ),
+  );
+  getIt.registerLazySingleton<OrganizationActivityApi>(
+    () => OrganizationActivityApi(sessionManager: getIt<SessionManager>()),
   );
 }

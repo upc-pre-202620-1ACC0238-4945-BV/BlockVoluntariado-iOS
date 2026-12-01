@@ -1,19 +1,23 @@
 class ApplicationItem {
   final int id;
   final int convocatoriaId;
+  final int volunteerId;
   final String convocatoriaTitle;
   final String organizationName;
   final String status;
   final String motivation;
+  final String? rejectionReason;
   final String appliedAt;
 
   const ApplicationItem({
     required this.id,
     required this.convocatoriaId,
+    this.volunteerId = 0,
     required this.convocatoriaTitle,
     required this.organizationName,
     required this.status,
     required this.motivation,
+    this.rejectionReason,
     required this.appliedAt,
   });
 
@@ -21,6 +25,7 @@ class ApplicationItem {
     return ApplicationItem(
       id: (json['id'] as num?)?.toInt() ?? 0,
       convocatoriaId: (json['convocatoriaId'] as num?)?.toInt() ?? 0,
+      volunteerId: (json['volunteerId'] as num?)?.toInt() ?? 0,
       convocatoriaTitle: json['convocatoriaTitle']?.toString() ??
           'Volunteering #${json['convocatoriaId'] ?? ''}',
       organizationName:
@@ -29,6 +34,7 @@ class ApplicationItem {
       motivation: json['motivationMessage']?.toString() ??
           json['motivation']?.toString() ??
           '',
+      rejectionReason: json['rejectionReason']?.toString(),
       appliedAt: json['createdAt']?.toString() ??
           json['appliedAt']?.toString() ??
           '2026-11-18',

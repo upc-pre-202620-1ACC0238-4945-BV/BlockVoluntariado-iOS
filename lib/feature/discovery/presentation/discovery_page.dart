@@ -1,6 +1,7 @@
 import 'package:block_voluntariado/core/api_config.dart';
 import 'package:block_voluntariado/core/app_settings.dart';
 import 'package:block_voluntariado/core/service_locator.dart';
+import 'package:block_voluntariado/core/session_manager.dart';
 import 'package:block_voluntariado/core/theme.dart';
 import 'package:block_voluntariado/core/ui_components.dart';
 import 'package:block_voluntariado/feature/applications/infrastructure/application_api.dart';
@@ -98,9 +99,13 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
   void _openDetailsModal(BuildContext context, Volunteering item) {
     final settings = getIt<AppSettings>();
     final scheme = Theme.of(context).colorScheme;
+    final session = getIt<SessionManager>().current;
+    final isOrganization = session?.isOrganization ?? false;
     final motivationController = TextEditingController();
     final distanceKm = widget.viewModel.distanceKmFor(item);
     bool isSubmitting = false;
+    String? modalError;
+    String? appliedStatus = widget.viewModel.appliedStatuses[item.id];
 
     showModalBottomSheet<void>(
       context: context,
@@ -226,76 +231,165 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
                         ],
                       ),
                       const SizedBox(height: 14),
-                      TextField(
-                        controller: motivationController,
-                        maxLines: 2,
-                        decoration: InputDecoration(
-                          labelText: settings.t(
-                            'Motivation (optional)',
-                            'Motivación (opcional)',
+                      if (isOrganization)
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: scheme.outlineVariant),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                CupertinoIcons.info_circle,
+                                size: 17,
+                                color: scheme.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  settings.t(
+                                    'Organization view: read-only details. Manage your own opportunities in My Projects.',
+                                    'Vista de organización: solo lectura. Gestiona tus voluntariados en Mis Proyectos.',
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else if (appliedStatus != null)
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: scheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: scheme.primary, width: 0.8),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                CupertinoIcons.checkmark_circle_fill,
+                                size: 18,
+                                color: scheme.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  settings.t(
+                                    'You already applied to this opportunity ($appliedStatus).',
+                                    'Ya estás postulado a este voluntariado ($appliedStatus).',
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    color: scheme.onPrimaryContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else ...[
+                        TextField(
+                          controller: motivationController,
+                          maxLines: 2,
+                          decoration: InputDecoration(
+                            labelText: settings.t(
+                              'Motivation (optional)',
+                              'Motivación (opcional)',
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: BvColors.orange,
-                          foregroundColor: BvColors.white,
-                        ),
-                        onPressed: isSubmitting
-                            ? null
-                            : () async {
-                                setModalState(() => isSubmitting = true);
-                                try {
-                                  await getIt<ApplicationApi>().apply(
-                                    convocatoriaId: item.id,
-                                    convocatoriaTitle: item.titulo,
-                                    motivation: motivationController.text.trim(),
-                                  );
-                                  if (!ctx.mounted) return;
-                                  Navigator.of(ctx).pop();
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        settings.t(
-                                          'Application submitted successfully.',
-                                          'Postulación registrada correctamente.',
+                        if (modalError != null) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            modalError!,
+                            style: TextStyle(fontSize: 12.5, color: scheme.error),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: BvColors.orange,
+                            foregroundColor: BvColors.white,
+                          ),
+                          onPressed: isSubmitting
+                              ? null
+                              : () async {
+                                  setModalState(() {
+                                    isSubmitting = true;
+                                    modalError = null;
+                                  });
+                                  try {
+                                    final created =
+                                        await getIt<ApplicationApi>().apply(
+                                      convocatoriaId: item.id,
+                                      convocatoriaTitle: item.titulo,
+                                      motivation:
+                                          motivationController.text.trim(),
+                                    );
+                                    widget.viewModel.markApplied(
+                                      item.id,
+                                      created.status,
+                                    );
+                                    if (!ctx.mounted) return;
+                                    Navigator.of(ctx).pop();
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          settings.t(
+                                            'Application submitted successfully.',
+                                            'Postulación registrada correctamente.',
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  );
-                                } catch (e) {
-                                  if (!ctx.mounted) return;
-                                  setModalState(() => isSubmitting = false);
-                                  final raw = e
-                                      .toString()
-                                      .replaceFirst('Exception: ', '');
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      backgroundColor: scheme.error,
-                                      content: Text(
-                                        raw.isNotEmpty
+                                    );
+                                  } catch (e) {
+                                    final raw = e
+                                        .toString()
+                                        .replaceFirst('Exception: ', '');
+                                    final isConflict = raw.contains('409') ||
+                                        raw.toLowerCase().contains('ya cuenta') ||
+                                        raw.toLowerCase().contains('conflict');
+                                    if (isConflict) {
+                                      widget.viewModel.markApplied(
+                                        item.id,
+                                        'PENDIENTE',
+                                      );
+                                    }
+                                    if (!ctx.mounted) return;
+                                    setModalState(() {
+                                      isSubmitting = false;
+                                      if (isConflict) {
+                                        appliedStatus = 'PENDIENTE';
+                                      } else {
+                                        modalError = raw.isNotEmpty
                                             ? raw
                                             : settings.t(
                                                 'Could not submit application.',
                                                 'No se pudo registrar la postulación.',
-                                              ),
-                                      ),
-                                    ),
-                                  );
-                                }
-                              },
-                        child: isSubmitting
-                            ? const CupertinoActivityIndicator(
-                                color: BvColors.white,
-                              )
-                            : Text(
-                                settings.t(
-                                  'Apply for Volunteering',
-                                  'Postular a Voluntariado',
+                                              );
+                                      }
+                                    });
+                                  }
+                                },
+                          child: isSubmitting
+                              ? const CupertinoActivityIndicator(
+                                  color: BvColors.white,
+                                )
+                              : Text(
+                                  settings.t(
+                                    'Apply for Volunteering',
+                                    'Postular a Voluntariado',
+                                  ),
                                 ),
-                              ),
-                      ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -320,7 +414,13 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
         return Scaffold(
           appBar: BvIosHeader(
             title: settings.t('Explore', 'Explorar'),
-            actions: const [BvAppearanceActions()],
+            actions: [
+              BvRefreshAction(
+                onRefresh: widget.viewModel.loadVolunteering,
+                isLoading: widget.viewModel.isLoading,
+              ),
+              const BvAppearanceActions(),
+            ],
           ),
           body: SafeArea(
             child: Column(

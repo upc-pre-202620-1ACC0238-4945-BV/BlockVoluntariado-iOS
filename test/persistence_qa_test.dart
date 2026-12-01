@@ -9,6 +9,7 @@ import 'package:block_voluntariado/feature/discovery/domain/volunteering.dart';
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_api.dart';
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_dao.dart';
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_repository_impl.dart';
+import 'package:block_voluntariado/feature/volunteering/infrastructure/organization_activity_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -363,6 +364,154 @@ void main() {
         ),
         throwsException,
       );
+    });
+
+    test('Organization project management, applicants, activity, and certificates',
+        () async {
+      final sessionManager = SessionManager();
+      await sessionManager.save(
+        const UserSession(
+          token: 'jwt-ong',
+          userId: 2,
+          volunteerId: null,
+          email: 'ong@techo.org',
+          fullName: 'TECHO',
+          role: 'ROLE_ORGANIZATION',
+        ),
+      );
+
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (request.method == 'GET' &&
+            path.endsWith('/v1/convocatorias/organization/2')) {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 33,
+                'organizationId': 2,
+                'title': 'Org Project',
+                'description': 'Desc',
+                'causeType': 'Environment',
+                'totalVacancies': 15,
+                'occupiedVacancies': 0,
+                'status': 'PUBLICADA',
+              }
+            ]),
+            200,
+          );
+        }
+        if (request.method == 'PATCH' &&
+            path.endsWith('/v1/convocatorias/33/cerrar')) {
+          return http.Response(
+            jsonEncode({
+              'id': 33,
+              'organizationId': 2,
+              'title': 'Org Project',
+              'description': 'Desc',
+              'causeType': 'Environment',
+              'totalVacancies': 15,
+              'occupiedVacancies': 0,
+              'status': 'CERRADA',
+            }),
+            200,
+          );
+        }
+        if (request.method == 'GET' &&
+            path.endsWith('/v1/convocatorias/33/postulantes')) {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 55,
+                'convocatoriaId': 33,
+                'volunteerId': 7,
+                'status': 'PENDIENTE',
+              }
+            ]),
+            200,
+          );
+        }
+        if (request.method == 'PATCH' &&
+            path.endsWith('/v1/postulaciones/55/aceptar')) {
+          return http.Response(
+            jsonEncode({
+              'id': 55,
+              'convocatoriaId': 33,
+              'volunteerId': 7,
+              'status': 'ACEPTADA',
+            }),
+            200,
+          );
+        }
+        if (request.method == 'GET' &&
+            path.endsWith('/v1/actividades/convocatoria/33')) {
+          return http.Response('', 404);
+        }
+        if (request.method == 'POST' && path.endsWith('/v1/actividades')) {
+          return http.Response(
+            jsonEncode({
+              'id': 11,
+              'convocatoriaId': 33,
+              'titulo': 'Org Project',
+              'status': 'PLANIFICADA',
+              'fechaActividad': '2026-12-10',
+              'asistencias': [],
+            }),
+            201,
+          );
+        }
+        if (request.method == 'POST' &&
+            path.endsWith('/v1/volunteers/7/certificados')) {
+          return http.Response(
+            jsonEncode({
+              'id': 91,
+              'volunteerId': 7,
+              'convocatoriaId': 33,
+              'verificationHash': 'hash-org-91',
+              'accreditedHours': 4,
+            }),
+            201,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final volApi =
+          VolunteeringApi(sessionManager: sessionManager, client: client);
+      final appApi = ApplicationApi(
+        sessionManager: sessionManager,
+        appDatabase: AppDatabase(),
+        client: client,
+      );
+      final actApi = OrganizationActivityApi(
+        sessionManager: sessionManager,
+        client: client,
+      );
+      final certApi =
+          CertificateApi(sessionManager: sessionManager, client: client);
+
+      final projects = await volApi.getOrganizationVolunteering(2);
+      expect(projects.length, equals(1));
+      final closed = await volApi.closeVolunteering(33);
+      expect(closed.status, equals('CERRADA'));
+
+      final applicants = await appApi.getConvocatoriaApplicants(33);
+      expect(applicants.first.volunteerId, equals(7));
+      final accepted = await appApi.acceptApplication(55);
+      expect(accepted.status, equals('ACEPTADA'));
+
+      final activity = await actApi.getOrCreateByConvocatoria(
+        convocatoriaId: 33,
+        titulo: 'Org Project',
+        fechaActividad: '2026-12-10',
+      );
+      expect(activity.id, equals(11));
+
+      final cert = await certApi.issueCertificate(
+        volunteerId: 7,
+        convocatoriaId: 33,
+        accreditedHours: 4,
+      );
+      expect(cert.verificationHash, equals('hash-org-91'));
     });
   });
 }

@@ -56,4 +56,35 @@ class CertificateApi {
     }
     throw Exception('Certificate not found or invalid (${response.statusCode})');
   }
+
+  Future<DigitalCertificate> issueCertificate({
+    required int volunteerId,
+    required int convocatoriaId,
+    required int accreditedHours,
+  }) async {
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/v1/volunteers/$volunteerId/certificados',
+    );
+    final response = await client
+        .post(
+          uri,
+          headers: _headers(),
+          body: jsonEncode({
+            'convocatoriaId': convocatoriaId,
+            'accreditedHours': accreditedHours,
+          }),
+        )
+        .timeout(const Duration(seconds: 25));
+
+    if (response.statusCode != HttpStatus.ok &&
+        response.statusCode != HttpStatus.created) {
+      throw Exception(
+        'Failed to issue certificate (${response.statusCode})',
+      );
+    }
+
+    return DigitalCertificate.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+  }
 }

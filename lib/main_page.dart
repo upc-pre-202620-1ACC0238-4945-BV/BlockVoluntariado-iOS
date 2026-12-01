@@ -1,11 +1,13 @@
 import 'package:block_voluntariado/core/app_settings.dart';
 import 'package:block_voluntariado/core/service_locator.dart';
+import 'package:block_voluntariado/core/session_manager.dart';
 import 'package:block_voluntariado/feature/applications/presentation/applications_page.dart';
 import 'package:block_voluntariado/feature/certificates/presentation/certificates_page.dart';
 import 'package:block_voluntariado/feature/discovery/presentation/discovery_page.dart';
 import 'package:block_voluntariado/feature/discovery/presentation/discovery_view_model.dart';
 import 'package:block_voluntariado/feature/profile/presentation/profile_page.dart';
-import 'package:block_voluntariado/feature/volunteering/presentation/volunteering_page.dart';
+import 'package:block_voluntariado/feature/volunteering/presentation/my_projects_page.dart';
+import 'package:block_voluntariado/feature/volunteering/presentation/organization_activities_page.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -19,6 +21,7 @@ class Mainpage extends StatefulWidget {
 class _MainpageState extends State<Mainpage> {
   int _selectedIndex = 0;
   late final DiscoveryViewModel _discoveryViewModel;
+  late final bool _isOrganization;
   late final List<Widget> _pages;
 
   @override
@@ -26,20 +29,26 @@ class _MainpageState extends State<Mainpage> {
     super.initState();
     setupDependencies();
     _discoveryViewModel = getIt<DiscoveryViewModel>();
-    _pages = [
-      DiscoveryPage(viewModel: _discoveryViewModel),
-      const ApplicationsPage(),
-      VolunteeringPage(
-        onOpportunityPublished: () {
-          _discoveryViewModel.loadVolunteering();
-          if (mounted) {
-            setState(() => _selectedIndex = 0);
-          }
-        },
-      ),
-      const CertificatesPage(),
-      const ProfilePage(),
-    ];
+    _isOrganization = getIt<SessionManager>().current?.isOrganization ?? false;
+
+    _pages = _isOrganization
+        ? [
+            DiscoveryPage(viewModel: _discoveryViewModel),
+            MyProjectsPage(
+              onProjectsMutated: () => _discoveryViewModel.loadVolunteering(),
+            ),
+            OrganizationActivitiesPage(
+              onProjectsMutated: () => _discoveryViewModel.loadVolunteering(),
+            ),
+            const CertificatesPage(),
+            const ProfilePage(),
+          ]
+        : [
+            DiscoveryPage(viewModel: _discoveryViewModel),
+            const ApplicationsPage(),
+            const CertificatesPage(),
+            const ProfilePage(),
+          ];
   }
 
   @override
@@ -50,6 +59,57 @@ class _MainpageState extends State<Mainpage> {
     return ListenableBuilder(
       listenable: settings,
       builder: (context, _) {
+        final items = _isOrganization
+            ? [
+                BottomNavigationBarItem(
+                  icon: const Icon(CupertinoIcons.compass),
+                  activeIcon: const Icon(CupertinoIcons.compass_fill),
+                  label: settings.t('Explore', 'Explorar'),
+                ),
+                BottomNavigationBarItem(
+                  icon: const Icon(CupertinoIcons.folder),
+                  activeIcon: const Icon(CupertinoIcons.folder_fill),
+                  label: settings.t('My Projects', 'Mis Proyectos'),
+                ),
+                BottomNavigationBarItem(
+                  icon: const Icon(CupertinoIcons.calendar_today),
+                  activeIcon: const Icon(CupertinoIcons.calendar),
+                  label: settings.t('Activities', 'Actividades'),
+                ),
+                BottomNavigationBarItem(
+                  icon: const Icon(CupertinoIcons.checkmark_seal),
+                  activeIcon: const Icon(CupertinoIcons.checkmark_seal_fill),
+                  label: settings.t('Verify', 'Verificar'),
+                ),
+                BottomNavigationBarItem(
+                  icon: const Icon(CupertinoIcons.person_circle),
+                  activeIcon: const Icon(CupertinoIcons.person_circle_fill),
+                  label: settings.t('Profile', 'Perfil'),
+                ),
+              ]
+            : [
+                BottomNavigationBarItem(
+                  icon: const Icon(CupertinoIcons.compass),
+                  activeIcon: const Icon(CupertinoIcons.compass_fill),
+                  label: settings.t('Explore', 'Explorar'),
+                ),
+                BottomNavigationBarItem(
+                  icon: const Icon(CupertinoIcons.doc_text),
+                  activeIcon: const Icon(CupertinoIcons.doc_text_fill),
+                  label: settings.t('Applied', 'Postulaciones'),
+                ),
+                BottomNavigationBarItem(
+                  icon: const Icon(CupertinoIcons.checkmark_seal),
+                  activeIcon: const Icon(CupertinoIcons.checkmark_seal_fill),
+                  label: settings.t('Verify', 'Certificados'),
+                ),
+                BottomNavigationBarItem(
+                  icon: const Icon(CupertinoIcons.person_circle),
+                  activeIcon: const Icon(CupertinoIcons.person_circle_fill),
+                  label: settings.t('Profile', 'Perfil'),
+                ),
+              ];
+
         return Scaffold(
           body: IndexedStack(
             index: _selectedIndex,
@@ -68,33 +128,7 @@ class _MainpageState extends State<Mainpage> {
               inactiveColor: scheme.onSurfaceVariant,
               border: null,
               onTap: (idx) => setState(() => _selectedIndex = idx),
-              items: [
-                BottomNavigationBarItem(
-                  icon: const Icon(CupertinoIcons.compass),
-                  activeIcon: const Icon(CupertinoIcons.compass_fill),
-                  label: settings.t('Explore', 'Explorar'),
-                ),
-                BottomNavigationBarItem(
-                  icon: const Icon(CupertinoIcons.doc_text),
-                  activeIcon: const Icon(CupertinoIcons.doc_text_fill),
-                  label: settings.t('Applied', 'Postulaciones'),
-                ),
-                BottomNavigationBarItem(
-                  icon: const Icon(CupertinoIcons.plus_circle),
-                  activeIcon: const Icon(CupertinoIcons.plus_circle_fill),
-                  label: settings.t('Publish', 'Publicar'),
-                ),
-                BottomNavigationBarItem(
-                  icon: const Icon(CupertinoIcons.checkmark_seal),
-                  activeIcon: const Icon(CupertinoIcons.checkmark_seal_fill),
-                  label: settings.t('Verify', 'Certificados'),
-                ),
-                BottomNavigationBarItem(
-                  icon: const Icon(CupertinoIcons.person_circle),
-                  activeIcon: const Icon(CupertinoIcons.person_circle_fill),
-                  label: settings.t('Profile', 'Perfil'),
-                ),
-              ],
+              items: items,
             ),
           ),
         );

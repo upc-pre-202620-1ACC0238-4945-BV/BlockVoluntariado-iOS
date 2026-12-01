@@ -169,6 +169,7 @@ class _ProfilePageState extends State<ProfilePage> {
           appBar: BvIosHeader(
             title: settings.t('Profile', 'Perfil'),
             actions: [
+              BvRefreshAction(onRefresh: _load, isLoading: _isLoading),
               if (!isOrg && profile != null)
                 CupertinoButton(
                   padding: const EdgeInsets.only(right: 14),

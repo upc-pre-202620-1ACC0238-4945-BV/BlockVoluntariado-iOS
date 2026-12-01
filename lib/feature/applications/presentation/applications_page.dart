@@ -90,7 +90,10 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
         return Scaffold(
           appBar: BvIosHeader(
             title: settings.t('My Applications', 'Mis Postulaciones'),
-            actions: const [BvAppearanceActions()],
+            actions: [
+              BvRefreshAction(onRefresh: _load, isLoading: _isLoading),
+              const BvAppearanceActions(),
+            ],
           ),
           body: SafeArea(
             child: Column(

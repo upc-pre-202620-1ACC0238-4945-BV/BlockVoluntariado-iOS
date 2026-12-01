@@ -41,7 +41,7 @@ class BvIosHeader extends StatelessWidget implements PreferredSizeWidget {
           child: Row(
             children: [
               SizedBox(
-                width: 72,
+                width: 56,
                 child: canPop
                     ? CupertinoButton(
                         padding: const EdgeInsets.only(left: 8),
@@ -72,9 +72,10 @@ class BvIosHeader extends StatelessWidget implements PreferredSizeWidget {
                   ),
                 ),
               ),
-              SizedBox(
-                width: 96,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 56),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: actions,
                 ),
@@ -82,6 +83,41 @@ class BvIosHeader extends StatelessWidget implements PreferredSizeWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Monochrome iOS header refresh button.
+class BvRefreshAction extends StatelessWidget {
+  final VoidCallback onRefresh;
+  final bool isLoading;
+
+  const BvRefreshAction({
+    super.key,
+    required this.onRefresh,
+    this.isLoading = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = getIt<AppSettings>();
+    final scheme = Theme.of(context).colorScheme;
+
+    return Semantics(
+      label: settings.t('Refresh', 'Actualizar'),
+      button: true,
+      child: CupertinoButton(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        minSize: 32,
+        onPressed: isLoading ? null : onRefresh,
+        child: isLoading
+            ? const CupertinoActivityIndicator(radius: 8)
+            : Icon(
+                CupertinoIcons.refresh,
+                size: 18,
+                color: scheme.primary,
+              ),
       ),
     );
   }
