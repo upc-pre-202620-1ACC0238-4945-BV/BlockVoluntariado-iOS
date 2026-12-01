@@ -1,7 +1,11 @@
 /// Central API configuration.
-/// Update [baseUrl] with your deployed Azure backend URL before release.
+/// On the main deployment branch, [baseUrl] reads from `--dart-define=API_BASE_URL=...`
+/// (update defaultValue with the Render backend URL once deployed).
 class ApiConfig {
-  static const String baseUrl = 'http://localhost:8080/api';
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://YOUR_RENDER_SERVICE.onrender.com/api',
+  );
   static const String nominatimBaseUrl = 'https://nominatim.openstreetmap.org';
 
   static String osmStaticMapUrl({
