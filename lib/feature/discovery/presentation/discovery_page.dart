@@ -1,9 +1,17 @@
+import 'package:block_voluntariado/core/api_config.dart';
+import 'package:block_voluntariado/core/app_settings.dart';
+import 'package:block_voluntariado/core/service_locator.dart';
+import 'package:block_voluntariado/core/theme.dart';
+import 'package:block_voluntariado/core/ui_components.dart';
+import 'package:block_voluntariado/feature/applications/infrastructure/application_api.dart';
 import 'package:block_voluntariado/feature/discovery/domain/volunteering.dart';
 import 'package:block_voluntariado/feature/discovery/presentation/discovery_view_model.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 class DiscoveryPage extends StatefulWidget {
   final DiscoveryViewModel viewModel;
+
   const DiscoveryPage({super.key, required this.viewModel});
 
   @override
@@ -12,15 +20,15 @@ class DiscoveryPage extends StatefulWidget {
 
 class _DiscoveryPageState extends State<DiscoveryPage> {
   String _searchQuery = '';
-  String _selectedCategory = 'Todos';
-  final Set<int> _bookmarkedIds = {};
+  String _selectedFilter = 'All';
 
-  final List<String> _categories = [
-    'Todos',
-    'Medio ambiente',
-    'Educación',
-    'Comunidad',
-    'Animales',
+  static const _filters = [
+    'All',
+    'Near me',
+    'Saved',
+    'Environment',
+    'Education',
+    'Community',
   ];
 
   @override
@@ -29,250 +37,361 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
     widget.viewModel.loadVolunteering();
   }
 
-  List<Volunteering> _filterVolunteering(List<Volunteering> list) {
-    return list.where((item) {
-      final matchesQuery = _searchQuery.isEmpty ||
-          item.titulo.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          item.ubicacion.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          item.descripcion.toLowerCase().contains(_searchQuery.toLowerCase());
-
+  List<Volunteering> _applyFilters(List<Volunteering> source) {
+    final query = _searchQuery.trim().toLowerCase();
+    final filtered = source.where((item) {
+      final matchesQuery = query.isEmpty ||
+          item.titulo.toLowerCase().contains(query) ||
+          item.ubicacion.toLowerCase().contains(query) ||
+          item.distrito.toLowerCase().contains(query) ||
+          item.causaType.toLowerCase().contains(query);
       if (!matchesQuery) return false;
 
-      if (_selectedCategory == 'Todos') return true;
-      if (_selectedCategory == 'Medio ambiente') {
-        return item.titulo.toLowerCase().contains('playa') ||
-            item.titulo.toLowerCase().contains('reforestación') ||
-            item.descripcion.toLowerCase().contains('árboles') ||
-            item.descripcion.toLowerCase().contains('residuos');
+      if (_selectedFilter == 'Saved') {
+        return widget.viewModel.favoriteIds.contains(item.id);
       }
-      if (_selectedCategory == 'Educación') {
-        return item.titulo.toLowerCase().contains('escolar') ||
-            item.descripcion.toLowerCase().contains('matemática') ||
-            item.descripcion.toLowerCase().contains('lectora');
+      if (_selectedFilter == 'Environment') {
+        return item.causaType.toLowerCase().contains('env') ||
+            item.causaType.toLowerCase().contains('medio') ||
+            item.titulo.toLowerCase().contains('reforest') ||
+            item.titulo.toLowerCase().contains('beach');
       }
-      if (_selectedCategory == 'Comunidad') {
-        return item.titulo.toLowerCase().contains('abrigo') ||
-            item.titulo.toLowerCase().contains('adultos mayores') ||
-            item.descripcion.toLowerCase().contains('albergue');
+      if (_selectedFilter == 'Education') {
+        return item.causaType.toLowerCase().contains('edu') ||
+            item.titulo.toLowerCase().contains('tutor');
       }
-      if (_selectedCategory == 'Animales') {
-        return item.titulo.toLowerCase().contains('animales') ||
-            item.descripcion.toLowerCase().contains('refugio') ||
-            item.descripcion.toLowerCase().contains('perros');
+      if (_selectedFilter == 'Community') {
+        return item.causaType.toLowerCase().contains('comm') ||
+            item.causaType.toLowerCase().contains('comun') ||
+            item.causaType.toLowerCase().contains('social');
       }
       return true;
     }).toList();
+
+    if (_selectedFilter == 'Near me') {
+      filtered.sort((a, b) {
+        final dA = widget.viewModel.distanceKmFor(a) ?? 9999;
+        final dB = widget.viewModel.distanceKmFor(b) ?? 9999;
+        return dA.compareTo(dB);
+      });
+    }
+    return filtered;
   }
 
-  void _showDetailsBottomSheet(BuildContext context, Volunteering volunteering) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isBookmarked = _bookmarkedIds.contains(volunteering.id);
+  String _filterLabel(AppSettings settings, String key) {
+    switch (key) {
+      case 'Near me':
+        return settings.t('Near me', 'Cerca de mí');
+      case 'Saved':
+        return settings.t('Saved', 'Guardadas');
+      case 'Environment':
+        return settings.t('Environment', 'Medio ambiente');
+      case 'Education':
+        return settings.t('Education', 'Educación');
+      case 'Community':
+        return settings.t('Community', 'Comunidad');
+      default:
+        return settings.t('All', 'Todas');
+    }
+  }
 
-    showModalBottomSheet(
+  void _openDetailsModal(BuildContext context, Volunteering item) {
+    final settings = getIt<AppSettings>();
+    final scheme = Theme.of(context).colorScheme;
+    final motivationController = TextEditingController();
+    final distanceKm = widget.viewModel.distanceKmFor(item);
+    bool isSubmitting = false;
+
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) {
-        return Container(
-          decoration: BoxDecoration(
-            color: colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 12),
-                    width: 44,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: colorScheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
+      backgroundColor: scheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: 20,
+                  right: 20,
+                  top: 12,
+                  bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: Image.asset(
-                      volunteering.image,
-                      height: 200,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) => Container(
-                        height: 200,
-                        color: colorScheme.surfaceContainerHigh,
-                        child: Icon(Icons.volunteer_activism, size: 52, color: colorScheme.primary),
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+                child: SingleChildScrollView(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: colorScheme.secondaryContainer,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.people_alt_rounded, size: 16, color: colorScheme.onSecondaryContainer),
-                                const SizedBox(width: 6),
-                                Text(
-                                  '${volunteering.vacantes} vacantes disponibles',
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    color: colorScheme.onSecondaryContainer,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
+                      Center(
+                        child: Container(
+                          width: 36,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: scheme.outlineVariant,
+                            borderRadius: BorderRadius.circular(2),
                           ),
-                          IconButton.filledTonal(
-                            onPressed: () {
-                              setState(() {
-                                if (isBookmarked) {
-                                  _bookmarkedIds.remove(volunteering.id);
-                                } else {
-                                  _bookmarkedIds.add(volunteering.id);
-                                }
-                              });
-                              Navigator.pop(context);
-                            },
-                            icon: Icon(
-                              isBookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                              color: colorScheme.primary,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 16),
                       Text(
-                        volunteering.titulo,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSurface,
+                        item.titulo,
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${item.causaType} - ${item.distrito}'
+                        '${distanceKm != null ? ' (${distanceKm.toStringAsFixed(1)} km)' : ''}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: scheme.primary,
                         ),
                       ),
                       const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: colorScheme.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+                      if (item.latitude != null && item.longitude != null)
+                        Container(
+                          height: 140,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: scheme.outlineVariant),
                           ),
-                        ),
-                        child: Column(
-                          children: [
-                            if (volunteering.fecha != null) ...[
-                              Row(
+                          clipBehavior: Clip.antiAlias,
+                          child: Image.network(
+                            ApiConfig.osmStaticMapUrl(
+                              latitude: item.latitude!,
+                              longitude: item.longitude!,
+                            ),
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Container(
+                              color: scheme.surfaceContainerLow,
+                              padding: const EdgeInsets.all(12),
+                              child: Row(
                                 children: [
-                                  Icon(Icons.calendar_today_rounded, size: 18, color: colorScheme.primary),
-                                  const SizedBox(width: 10),
+                                  Icon(
+                                    CupertinoIcons.map_pin_ellipse,
+                                    color: scheme.primary,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
-                                      volunteering.fecha!,
-                                      style: theme.textTheme.bodyMedium?.copyWith(
-                                        color: colorScheme.onSurface,
-                                        fontWeight: FontWeight.w600,
+                                      'OpenStreetMap: ${item.ubicacion} '
+                                      '(${item.latitude!.toStringAsFixed(4)}, '
+                                      '${item.longitude!.toStringAsFixed(4)})',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: scheme.onSurfaceVariant,
                                       ),
                                     ),
                                   ),
                                 ],
                               ),
-                              const Divider(height: 16),
-                            ],
-                            Row(
-                              children: [
-                                Icon(Icons.location_on_rounded, size: 18, color: colorScheme.secondary),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    volunteering.ubicacion,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: colorScheme.onSurface,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
                             ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Text(
-                        'Descripción de la actividad',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        volunteering.descripcion,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                          height: 1.5,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: colorScheme.primary,
-                          foregroundColor: colorScheme.onPrimary,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                        onPressed: () {
-                          Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              backgroundColor: colorScheme.primary,
-                              behavior: SnackBarBehavior.floating,
-                              content: Row(
-                                children: [
-                                  Icon(Icons.check_circle_outline, color: colorScheme.onPrimary),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      '¡Te has postulado con éxito a "${volunteering.titulo}"!',
-                                      style: TextStyle(color: colorScheme.onPrimary),
+                      const SizedBox(height: 12),
+                      Text(
+                        item.descripcion,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: scheme.onSurface,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      BvInsetGroup(
+                        children: [
+                          _DetailRow(
+                            icon: CupertinoIcons.location,
+                            label: item.ubicacion,
+                          ),
+                          _DetailRow(
+                            icon: CupertinoIcons.calendar,
+                            label: '${item.fecha ?? '2026-11-20'} · ${item.horaInicio}-${item.horaFin}',
+                          ),
+                          _DetailRow(
+                            icon: CupertinoIcons.person_2,
+                            label: settings.t(
+                              '${item.availableVacancies} openings left',
+                              '${item.availableVacancies} vacantes disponibles',
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: motivationController,
+                        maxLines: 2,
+                        decoration: InputDecoration(
+                          labelText: settings.t(
+                            'Motivation (optional)',
+                            'Motivación (opcional)',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: BvColors.orange,
+                          foregroundColor: BvColors.white,
+                        ),
+                        onPressed: isSubmitting
+                            ? null
+                            : () async {
+                                setModalState(() => isSubmitting = true);
+                                await getIt<ApplicationApi>().apply(
+                                  convocatoriaId: item.id,
+                                  convocatoriaTitle: item.titulo,
+                                  motivation: motivationController.text.trim(),
+                                );
+                                if (!ctx.mounted) return;
+                                Navigator.of(ctx).pop();
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      settings.t(
+                                        'Application submitted successfully.',
+                                        'Postulación registrada correctamente.',
+                                      ),
                                     ),
                                   ),
-                                ],
+                                );
+                              },
+                        child: isSubmitting
+                            ? const CupertinoActivityIndicator(
+                                color: BvColors.white,
+                              )
+                            : Text(
+                                settings.t(
+                                  'Apply for Volunteering',
+                                  'Postular a Voluntariado',
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = getIt<AppSettings>();
+    final scheme = Theme.of(context).colorScheme;
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([settings, widget.viewModel]),
+      builder: (context, _) {
+        final items = _applyFilters(widget.viewModel.volunteering);
+
+        return Scaffold(
+          appBar: BvIosHeader(
+            title: settings.t('Explore', 'Explorar'),
+            actions: const [BvAppearanceActions()],
+          ),
+          body: SafeArea(
+            child: Column(
+              children: [
+                Container(
+                  color: scheme.surface,
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: Column(
+                    children: [
+                      CupertinoSearchTextField(
+                        placeholder: settings.t(
+                          'Search cause, NGO or district',
+                          'Buscar causa, ONG o distrito',
+                        ),
+                        onChanged: (value) {
+                          setState(() => _searchQuery = value);
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 34,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _filters.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 8),
+                          itemBuilder: (_, index) {
+                            final key = _filters[index];
+                            final selected = _selectedFilter == key;
+                            return ChoiceChip(
+                              label: Text(_filterLabel(settings, key)),
+                              selected: selected,
+                              elevation: 0,
+                              pressElevation: 0,
+                              showCheckmark: false,
+                              side: BorderSide(
+                                color: selected
+                                    ? scheme.primary
+                                    : scheme.outlineVariant,
+                                width: 1,
                               ),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(8),
                               ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.volunteer_activism_rounded),
-                        label: const Text(
-                          'Confirmar Postulación',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                              onSelected: (_) {
+                                setState(() => _selectedFilter = key);
+                              },
+                            );
+                          },
                         ),
                       ),
                     ],
                   ),
+                ),
+                Divider(height: 0.5, thickness: 0.5, color: scheme.outlineVariant),
+                Expanded(
+                  child: widget.viewModel.isLoading
+                      ? const Center(child: CupertinoActivityIndicator())
+                      : items.isEmpty
+                          ? Center(
+                              child: Text(
+                                settings.t(
+                                  'No volunteer opportunities found.',
+                                  'No se encontraron convocatorias.',
+                                ),
+                                style: TextStyle(color: scheme.onSurfaceVariant),
+                              ),
+                            )
+                          : RefreshIndicator(
+                              onRefresh: widget.viewModel.loadVolunteering,
+                              child: ListView.separated(
+                                padding: const EdgeInsets.all(16),
+                                itemCount: items.length,
+                                separatorBuilder: (_, __) =>
+                                    const SizedBox(height: 12),
+                                itemBuilder: (_, index) {
+                                  final item = items[index];
+                                  final saved = widget.viewModel.favoriteIds
+                                      .contains(item.id);
+                                  final distKm =
+                                      widget.viewModel.distanceKmFor(item);
+                                  return _VolunteeringFlatCard(
+                                    item: item,
+                                    isSaved: saved,
+                                    distanceKm: distKm,
+                                    onToggleSave: () =>
+                                        widget.viewModel.toggleFavorite(item.id),
+                                    onTap: () =>
+                                        _openDetailsModal(context, item),
+                                  );
+                                },
+                              ),
+                            ),
                 ),
               ],
             ),
@@ -281,479 +400,166 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
       },
     );
   }
+}
+
+class _VolunteeringFlatCard extends StatelessWidget {
+  final Volunteering item;
+  final bool isSaved;
+  final double? distanceKm;
+  final VoidCallback onToggleSave;
+  final VoidCallback onTap;
+
+  const _VolunteeringFlatCard({
+    required this.item,
+    required this.isSaved,
+    required this.distanceKm,
+    required this.onToggleSave,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final DiscoveryViewModel viewModel = widget.viewModel;
+    final settings = getIt<AppSettings>();
+    final scheme = Theme.of(context).colorScheme;
 
-    return ListenableBuilder(
-      listenable: viewModel,
-      builder: (context, child) {
-        if (viewModel.isLoading) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: scheme.outlineVariant, width: 1),
+        ),
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 3.5,
-                    color: colorScheme.primary,
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    item.causaType,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: scheme.onPrimaryContainer,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 18),
-                Text(
-                  'Cargando voluntariados...',
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
+                if (distanceKm != null) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    '${distanceKm!.toStringAsFixed(1)} km',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                const Spacer(),
+                IconButton(
+                  constraints: const BoxConstraints(),
+                  padding: EdgeInsets.zero,
+                  onPressed: onToggleSave,
+                  icon: Icon(
+                    isSaved ? CupertinoIcons.heart_fill : CupertinoIcons.heart,
+                    size: 19,
+                    color: isSaved ? BvColors.orange : scheme.onSurfaceVariant,
                   ),
                 ),
               ],
             ),
-          );
-        }
-
-        final filteredVolunteering = _filterVolunteering(viewModel.volunteering);
-
-        return RefreshIndicator(
-          color: colorScheme.primary,
-          backgroundColor: colorScheme.surface,
-          onRefresh: () => viewModel.loadVolunteering(),
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            slivers: [
-              // Header Section
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Explorar Oportunidades',
-                                style: theme.textTheme.headlineSmall?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: colorScheme.primary,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Encuentra causas y genera un impacto hoy',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: colorScheme.primaryContainer,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.volunteer_activism,
-                              color: colorScheme.onPrimaryContainer,
-                              size: 24,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      // Search Bar
-                      TextField(
-                        onChanged: (value) {
-                          setState(() {
-                            _searchQuery = value;
-                          });
-                        },
-                        decoration: InputDecoration(
-                          hintText: 'Buscar por título o lugar...',
-                          hintStyle: TextStyle(
-                            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                            fontSize: 14,
-                          ),
-                          prefixIcon: Icon(Icons.search_rounded, color: colorScheme.primary),
-                          suffixIcon: _searchQuery.isNotEmpty
-                              ? IconButton(
-                                  icon: Icon(Icons.clear_rounded, color: colorScheme.outline),
-                                  onPressed: () {
-                                    setState(() {
-                                      _searchQuery = '';
-                                    });
-                                  },
-                                )
-                              : null,
-                          filled: true,
-                          fillColor: colorScheme.surfaceContainerLow,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide(
-                              color: colorScheme.outlineVariant,
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide(
-                              color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide(
-                              color: colorScheme.primary,
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      // Filter Chips
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: _categories.map((category) {
-                            final isSelected = _selectedCategory == category;
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: FilterChip(
-                                label: Text(category),
-                                selected: isSelected,
-                                onSelected: (selected) {
-                                  setState(() {
-                                    _selectedCategory = category;
-                                  });
-                                },
-                                selectedColor: colorScheme.primary,
-                                backgroundColor: colorScheme.surfaceContainerLow,
-                                labelStyle: TextStyle(
-                                  color: isSelected
-                                      ? colorScheme.onPrimary
-                                      : colorScheme.onSurfaceVariant,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                  fontSize: 13,
-                                ),
-                                showCheckmark: false,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(20),
-                                  side: BorderSide(
-                                    color: isSelected
-                                        ? colorScheme.primary
-                                        : colorScheme.outlineVariant.withValues(alpha: 0.5),
-                                  ),
-                                ),
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                  ),
-                ),
+            const SizedBox(height: 8),
+            Text(
+              item.titulo,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurface,
               ),
-
-              // Empty State
-              if (filteredVolunteering.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.search_off_rounded,
-                            size: 64,
-                            color: colorScheme.outline,
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            'No se encontraron voluntariados',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Prueba ajustando el texto de búsqueda o cambiando el filtro seleccionado.',
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                          FilledButton.tonal(
-                            onPressed: () {
-                              setState(() {
-                                _searchQuery = '';
-                                _selectedCategory = 'Todos';
-                              });
-                            },
-                            child: const Text('Limpiar filtros'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                )
-              else
-                // Volunteering List
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final volunteering = filteredVolunteering[index];
-                        final isBookmarked = _bookmarkedIds.contains(volunteering.id);
-
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 18),
-                          decoration: BoxDecoration(
-                            color: colorScheme.surface,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-                              width: 1.2,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: colorScheme.shadow.withValues(alpha: 0.04),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: InkWell(
-                            onTap: () => _showDetailsBottomSheet(context, volunteering),
-                            borderRadius: BorderRadius.circular(20),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                // Image with floating badges
-                                Stack(
-                                  children: [
-                                    ClipRRect(
-                                      borderRadius: const BorderRadius.vertical(
-                                        top: Radius.circular(19),
-                                      ),
-                                      child: AspectRatio(
-                                        aspectRatio: 16 / 9,
-                                        child: Image.asset(
-                                          volunteering.image,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (context, error, stackTrace) => Container(
-                                            color: colorScheme.surfaceContainerHigh,
-                                            child: Icon(
-                                              Icons.volunteer_activism_rounded,
-                                              size: 48,
-                                              color: colorScheme.primary,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    // Vacancy Badge (Secondary orange color)
-                                    Positioned(
-                                      top: 12,
-                                      left: 12,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                        decoration: BoxDecoration(
-                                          color: colorScheme.secondary,
-                                          borderRadius: BorderRadius.circular(20),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: colorScheme.shadow.withValues(alpha: 0.2),
-                                              blurRadius: 6,
-                                              offset: const Offset(0, 2),
-                                            ),
-                                          ],
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons.people_alt_rounded,
-                                              size: 14,
-                                              color: colorScheme.onSecondary,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              '${volunteering.vacantes} vacantes',
-                                              style: theme.textTheme.labelSmall?.copyWith(
-                                                color: colorScheme.onSecondary,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                    // Bookmark Button
-                                    Positioned(
-                                      top: 10,
-                                      right: 10,
-                                      child: Material(
-                                        color: colorScheme.surface.withValues(alpha: 0.9),
-                                        shape: const CircleBorder(),
-                                        child: IconButton(
-                                          iconSize: 20,
-                                          padding: const EdgeInsets.all(6),
-                                          constraints: const BoxConstraints(),
-                                          icon: Icon(
-                                            isBookmarked
-                                                ? Icons.bookmark_rounded
-                                                : Icons.bookmark_border_rounded,
-                                            color: isBookmarked
-                                                ? colorScheme.primary
-                                                : colorScheme.onSurfaceVariant,
-                                          ),
-                                          onPressed: () {
-                                            setState(() {
-                                              if (isBookmarked) {
-                                                _bookmarkedIds.remove(volunteering.id);
-                                              } else {
-                                                _bookmarkedIds.add(volunteering.id);
-                                              }
-                                            });
-                                          },
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-
-                                // Content Area
-                                Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        volunteering.titulo,
-                                        style: theme.textTheme.titleMedium?.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                          color: colorScheme.onSurface,
-                                          fontSize: 17,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        volunteering.descripcion,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.bodyMedium?.copyWith(
-                                          color: colorScheme.onSurfaceVariant,
-                                          height: 1.4,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 12),
-                                      // Metadata row
-                                      Row(
-                                        children: [
-                                          Icon(
-                                            Icons.location_on_rounded,
-                                            size: 16,
-                                            color: colorScheme.secondary,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Expanded(
-                                            child: Text(
-                                              volunteering.ubicacion,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: theme.textTheme.labelMedium?.copyWith(
-                                                color: colorScheme.onSurfaceVariant,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      if (volunteering.fecha != null) ...[
-                                        const SizedBox(height: 4),
-                                        Row(
-                                          children: [
-                                            Icon(
-                                              Icons.calendar_today_rounded,
-                                              size: 15,
-                                              color: colorScheme.primary,
-                                            ),
-                                            const SizedBox(width: 5),
-                                            Expanded(
-                                              child: Text(
-                                                volunteering.fecha!,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: theme.textTheme.labelMedium?.copyWith(
-                                                  color: colorScheme.onSurfaceVariant,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                      const SizedBox(height: 14),
-                                      // Action button
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: FilledButton.tonal(
-                                          style: FilledButton.styleFrom(
-                                            backgroundColor: colorScheme.primaryContainer,
-                                            foregroundColor: colorScheme.onPrimaryContainer,
-                                            padding: const EdgeInsets.symmetric(vertical: 10),
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius: BorderRadius.circular(12),
-                                            ),
-                                          ),
-                                          onPressed: () => _showDetailsBottomSheet(context, volunteering),
-                                          child: const Row(
-                                            mainAxisAlignment: MainAxisAlignment.center,
-                                            children: [
-                                              Text(
-                                                'Ver detalles y postular',
-                                                style: TextStyle(fontWeight: FontWeight.bold),
-                                              ),
-                                              SizedBox(width: 6),
-                                              Icon(Icons.arrow_forward_rounded, size: 16),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                      childCount: filteredVolunteering.length,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              item.descripcion,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13.5,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Divider(height: 0.5, thickness: 0.5, color: scheme.outlineVariant),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(
+                  CupertinoIcons.location,
+                  size: 14,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    '${item.distrito} - ${item.ubicacion}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ),
-            ],
+                const SizedBox(width: 8),
+                Text(
+                  settings.t(
+                    '${item.availableVacancies} spots',
+                    '${item.availableVacancies} vacantes',
+                  ),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: scheme.primary,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _DetailRow({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      child: Row(
+        children: [
+          Icon(icon, size: 17, color: scheme.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 13.5, color: scheme.onSurface),
+            ),
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 }

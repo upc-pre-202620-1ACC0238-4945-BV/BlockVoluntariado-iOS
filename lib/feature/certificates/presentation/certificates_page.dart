@@ -1,0 +1,375 @@
+import 'package:block_voluntariado/core/app_settings.dart';
+import 'package:block_voluntariado/core/qr_payload_parser.dart';
+import 'package:block_voluntariado/core/service_locator.dart';
+import 'package:block_voluntariado/core/session_manager.dart';
+import 'package:block_voluntariado/core/theme.dart';
+import 'package:block_voluntariado/core/ui_components.dart';
+import 'package:block_voluntariado/feature/certificates/domain/digital_certificate.dart';
+import 'package:block_voluntariado/feature/certificates/infrastructure/certificate_api.dart';
+import 'package:block_voluntariado/feature/certificates/presentation/qr_scanner_page.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+class CertificatesPage extends StatefulWidget {
+  const CertificatesPage({super.key});
+
+  @override
+  State<CertificatesPage> createState() => _CertificatesPageState();
+}
+
+class _CertificatesPageState extends State<CertificatesPage> {
+  final _hashController = TextEditingController();
+  bool _isLoading = true;
+  bool _isVerifying = false;
+  List<DigitalCertificate> _certificates = [];
+  String? _verificationResult;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _hashController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() => _isLoading = true);
+    final volunteerId = getIt<SessionManager>().current?.volunteerId ?? 1;
+    final items =
+        await getIt<CertificateApi>().getVolunteerCertificates(volunteerId);
+    if (!mounted) return;
+    setState(() {
+      _certificates = items;
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _verifyHash(AppSettings settings, String raw) async {
+    final hash = QrPayloadParser.extractCertificateHash(raw);
+    if (hash == null) {
+      setState(() {
+        _verificationResult = settings.t(
+          'Enter or scan a valid SHA-256 certificate hash.',
+          'Ingresa o escanea un hash SHA-256 válido.',
+        );
+      });
+      return;
+    }
+
+    setState(() {
+      _isVerifying = true;
+      _hashController.text = hash;
+      _verificationResult = null;
+    });
+
+    try {
+      final cert = await getIt<CertificateApi>().verifyByHash(hash);
+      if (!mounted) return;
+      setState(() {
+        _verificationResult = cert.integrityVerified
+            ? settings.t(
+                'Verified (${cert.accreditedHours} h) · ${cert.verificationMethod}',
+                'Verificado (${cert.accreditedHours} h) · ${cert.verificationMethod}',
+              )
+            : settings.t(
+                'Signature check failed for this hash.',
+                'La verificación criptográfica falló para este hash.',
+              );
+      });
+    } catch (_) {
+      final localMatch = _certificates
+          .where((c) => c.verificationHash.toLowerCase() == hash.toLowerCase())
+          .firstOrNull;
+      if (!mounted) return;
+      setState(() {
+        _verificationResult = localMatch != null
+            ? settings.t(
+                'Verified offline (${localMatch.accreditedHours} h) · ${localMatch.verificationMethod}',
+                'Verificado en caché (${localMatch.accreditedHours} h) · ${localMatch.verificationMethod}',
+              )
+            : settings.t(
+                'Certificate not found on registry.',
+                'Certificado no encontrado en el registro.',
+              );
+      });
+    } finally {
+      if (mounted) setState(() => _isVerifying = false);
+    }
+  }
+
+  Future<void> _scanQr(AppSettings settings) async {
+    final scanned = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const QrScannerPage()),
+    );
+    if (scanned != null && mounted) {
+      await _verifyHash(settings, scanned);
+    }
+  }
+
+  void _showQrModal(BuildContext context, DigitalCertificate cert, AppSettings settings) {
+    final scheme = Theme.of(context).colorScheme;
+    final qrPayload = QrPayloadParser.buildCertificatePayload(cert.verificationHash);
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          cert.convocatoriaTitle,
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: scheme.outlineVariant),
+                ),
+                child: QrImageView(
+                  data: qrPayload,
+                  version: QrVersions.auto,
+                  size: 168,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                cert.verificationMethod,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: BvColors.success,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                cert.verificationHash,
+                style: const TextStyle(fontSize: 10.5, fontFamily: 'Courier'),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: cert.verificationHash));
+              Navigator.of(ctx).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    settings.t('Hash copied to clipboard.', 'Hash copiado.'),
+                  ),
+                ),
+              );
+            },
+            child: Text(settings.t('Copy Hash', 'Copiar Hash')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(settings.t('Close', 'Cerrar')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = getIt<AppSettings>();
+    final scheme = Theme.of(context).colorScheme;
+
+    return ListenableBuilder(
+      listenable: settings,
+      builder: (context, _) {
+        return Scaffold(
+          appBar: BvIosHeader(
+            title: settings.t('Certificates', 'Certificados'),
+            actions: const [BvAppearanceActions()],
+          ),
+          body: SafeArea(
+            child: RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: scheme.surface,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: scheme.outlineVariant),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          settings.t(
+                            'Certificate Verifier (SHA-256 + HMAC)',
+                            'Verificador de Certificados (SHA-256 + HMAC)',
+                          ),
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _hashController,
+                          decoration: InputDecoration(
+                            hintText: settings.t(
+                              'Paste hash or scan QR code',
+                              'Pegar hash o escanear código QR',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () => _scanQr(settings),
+                                icon: const Icon(CupertinoIcons.qrcode_viewfinder, size: 18),
+                                label: Text(settings.t('Scan QR', 'Escanear QR')),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: FilledButton(
+                                onPressed: _isVerifying
+                                    ? null
+                                    : () => _verifyHash(
+                                          settings,
+                                          _hashController.text,
+                                        ),
+                                child: _isVerifying
+                                    ? const CupertinoActivityIndicator(
+                                        color: Colors.white,
+                                      )
+                                    : Text(settings.t('Verify', 'Verificar')),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_verificationResult != null) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            _verificationResult!,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: scheme.primary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    settings.t('Issued Certificates', 'Certificados Emitidos'),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (_isLoading)
+                    const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: CupertinoActivityIndicator(),
+                      ),
+                    )
+                  else
+                    BvInsetGroup(
+                      children: _certificates.map((cert) {
+                        return Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    CupertinoIcons.checkmark_seal_fill,
+                                    size: 18,
+                                    color: cert.integrityVerified
+                                        ? BvColors.success
+                                        : scheme.error,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      cert.convocatoriaTitle,
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                        color: scheme.onSurface,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    '${cert.accreditedHours} h',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: scheme.primary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${cert.organizationName} · ${cert.issuedAt}',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: CupertinoButton(
+                                  padding: EdgeInsets.zero,
+                                  minSize: 28,
+                                  onPressed: () =>
+                                      _showQrModal(context, cert, settings),
+                                  child: Text(
+                                    settings.t(
+                                      'View QR & SHA-256 Hash',
+                                      'Ver QR y Hash SHA-256',
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                      color: scheme.primary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

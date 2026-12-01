@@ -1,77 +1,42 @@
+import 'package:block_voluntariado/core/app_settings.dart';
+import 'package:block_voluntariado/core/service_locator.dart';
+import 'package:block_voluntariado/core/session_manager.dart';
 import 'package:block_voluntariado/core/theme.dart';
+import 'package:block_voluntariado/main_page.dart';
 import 'package:block_voluntariado/onboarding/onboarding_page.dart';
 import 'package:flutter/material.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  setupDependencies();
+  await getIt<AppSettings>().load();
+  await getIt<SessionManager>().load();
   runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
- 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      theme: MaterialTheme(TextTheme()).light(),
-      darkTheme: MaterialTheme(TextTheme()).dark(),
+    setupDependencies();
+    final settings = getIt<AppSettings>();
+    final session = getIt<SessionManager>().current;
+    final themeBuilder = const MaterialTheme(TextTheme());
 
-      home: Scaffold(
-        body: Onboarding()
-      )
-    );
-  }
-}
-
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-
-      _counter++;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-
-    return Scaffold(
-      appBar: AppBar(
-       
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-
-        title: Text(widget.title),
-      ),
-      body: Center(
-        
-        child: Column(
-        
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
-      ),
+    return ListenableBuilder(
+      listenable: settings,
+      builder: (context, _) {
+        return MaterialApp(
+          title: 'BlockVoluntariado',
+          debugShowCheckedModeBanner: false,
+          locale: settings.locale,
+          theme: themeBuilder.light(),
+          darkTheme: themeBuilder.dark(),
+          themeMode: settings.themeMode,
+          home: session != null ? const Mainpage() : const Onboarding(),
+        );
+      },
     );
   }
 }
