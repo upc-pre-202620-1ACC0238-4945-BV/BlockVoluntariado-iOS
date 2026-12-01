@@ -24,38 +24,21 @@ class CertificateApi {
   Future<List<DigitalCertificate>> getVolunteerCertificates(
     int volunteerId,
   ) async {
-    try {
-      final uri = Uri.parse(
-        '${ApiConfig.baseUrl}/v1/certificados/volunteer/$volunteerId',
-      );
-      final response = await client
-          .get(uri, headers: _headers())
-          .timeout(const Duration(seconds: 6));
-      if (response.statusCode == HttpStatus.ok) {
-        final list = jsonDecode(response.body) as List<dynamic>;
-        return list
-            .map((e) => DigitalCertificate.fromJson(e as Map<String, dynamic>))
-            .toList();
-      }
-    } catch (_) {
-      // Return sample verifiable demo certificate offline
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/v1/volunteers/$volunteerId/certificados',
+    );
+    final response = await client
+        .get(uri, headers: _headers())
+        .timeout(const Duration(seconds: 25));
+    if (response.statusCode == HttpStatus.ok) {
+      final list = jsonDecode(response.body) as List<dynamic>;
+      return list
+          .map((e) => DigitalCertificate.fromJson(e as Map<String, dynamic>))
+          .toList();
     }
-    return const [
-      DigitalCertificate(
-        id: 1,
-        volunteerId: 1,
-        convocatoriaId: 2,
-        verificationHash:
-            '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
-        issuerSignature: 'hmac-sha256-verified-upc-partner',
-        integrityVerified: true,
-        verificationMethod: 'SHA-256 + Server HMAC-SHA256',
-        accreditedHours: 12,
-        issuedAt: '2026-11-18',
-        convocatoriaTitle: 'Surco Urban Reforestation',
-        organizationName: 'EcoLima UPC',
-      ),
-    ];
+    throw Exception(
+      'Failed to load certificates (${response.statusCode})',
+    );
   }
 
   Future<DigitalCertificate> verifyByHash(String hash) async {
@@ -65,7 +48,7 @@ class CertificateApi {
     );
     final response = await client
         .get(uri, headers: _headers())
-        .timeout(const Duration(seconds: 6));
+        .timeout(const Duration(seconds: 25));
     if (response.statusCode == HttpStatus.ok) {
       return DigitalCertificate.fromJson(
         jsonDecode(response.body) as Map<String, dynamic>,

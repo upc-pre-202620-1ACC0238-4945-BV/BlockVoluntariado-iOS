@@ -1,6 +1,5 @@
 import 'package:block_voluntariado/core/app_settings.dart';
 import 'package:block_voluntariado/core/service_locator.dart';
-import 'package:block_voluntariado/core/session_manager.dart';
 import 'package:block_voluntariado/core/theme.dart';
 import 'package:block_voluntariado/core/ui_components.dart';
 import 'package:block_voluntariado/feature/auth/infrastructure/auth_api.dart';
@@ -125,24 +124,17 @@ class _RegisterPageState extends State<RegisterPage> {
         MaterialPageRoute(builder: (_) => const Mainpage()),
         (_) => false,
       );
-    } catch (_) {
-      // Create local evaluation session if backend is offline
-      await getIt<SessionManager>().save(
-        UserSession(
-          token: 'offline-registered-session',
-          userId: 1,
-          volunteerId: 1,
-          email: email,
-          fullName: name,
-          role: _selectedRole,
-        ),
-      );
+    } catch (e) {
       if (!mounted) return;
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (_) => const Mainpage()),
-        (_) => false,
-      );
+      final raw = e.toString().replaceFirst('Exception: ', '');
+      setState(() {
+        _errorMessage = raw.isNotEmpty
+            ? raw
+            : settings.t(
+                'Could not complete registration. Check your connection and try again.',
+                'No se pudo completar el registro. Verifica tu conexión e inténtalo nuevamente.',
+              );
+      });
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

@@ -26,7 +26,10 @@ void setupDependencies() {
   getIt.registerLazySingleton<NominatimGeocoder>(() => NominatimGeocoder());
 
   getIt.registerLazySingleton<AuthApi>(
-    () => AuthApi(sessionManager: getIt<SessionManager>()),
+    () => AuthApi(
+      sessionManager: getIt<SessionManager>(),
+      appDatabase: getIt<AppDatabase>(),
+    ),
   );
 
   getIt.registerLazySingleton<VolunteeringDao>(

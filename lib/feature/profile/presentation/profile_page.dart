@@ -20,6 +20,7 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _isLoading = true;
   bool _pushAlerts = true;
   bool _causeAlerts = true;
+  String? _errorMessage;
   VolunteerProfile? _profile;
 
   @override
@@ -29,14 +30,35 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _load() async {
-    setState(() => _isLoading = true);
-    final volunteerId = getIt<SessionManager>().current?.volunteerId ?? 1;
-    final profile = await getIt<ProfileApi>().getProfile(volunteerId);
-    if (!mounted) return;
+    final session = getIt<SessionManager>().current;
+    if (session == null || session.isOrganization || session.volunteerId == null) {
+      if (!mounted) return;
+      setState(() {
+        _profile = null;
+        _errorMessage = null;
+        _isLoading = false;
+      });
+      return;
+    }
+
     setState(() {
-      _profile = profile;
-      _isLoading = false;
+      _isLoading = true;
+      _errorMessage = null;
     });
+    try {
+      final profile = await getIt<ProfileApi>().getProfile(session.volunteerId!);
+      if (!mounted) return;
+      setState(() {
+        _profile = profile;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.toString().replaceFirst('Exception: ', '');
+        _isLoading = false;
+      });
+    }
   }
 
   Future<void> _editProfile(AppSettings settings) async {
@@ -83,26 +105,36 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           FilledButton(
             onPressed: () async {
-              final updated = await getIt<ProfileApi>().updateProfile(
-                VolunteerProfile(
-                  id: current.id,
-                  userId: current.userId,
-                  firstName: firstCtrl.text.trim(),
-                  lastName: lastCtrl.text.trim(),
-                  dniDocument: current.dniDocument,
-                  universityName: current.universityName,
-                  studentCode: current.studentCode,
-                  phoneNumber: phoneCtrl.text.trim(),
-                  accumulatedHours: current.accumulatedHours,
-                  causes: current.causes,
-                  availability: current.availability,
-                  preferredModality: current.preferredModality,
-                ),
-              );
-              if (!ctx.mounted) return;
-              Navigator.of(ctx).pop();
-              if (!mounted) return;
-              setState(() => _profile = updated);
+              try {
+                final updated = await getIt<ProfileApi>().updateProfile(
+                  VolunteerProfile(
+                    id: current.id,
+                    userId: current.userId,
+                    firstName: firstCtrl.text.trim(),
+                    lastName: lastCtrl.text.trim(),
+                    dniDocument: current.dniDocument,
+                    universityName: current.universityName,
+                    studentCode: current.studentCode,
+                    phoneNumber: phoneCtrl.text.trim(),
+                    accumulatedHours: current.accumulatedHours,
+                    causes: current.causes,
+                    availability: current.availability,
+                    preferredModality: current.preferredModality,
+                  ),
+                );
+                if (!ctx.mounted) return;
+                Navigator.of(ctx).pop();
+                if (!mounted) return;
+                setState(() => _profile = updated);
+              } catch (e) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    backgroundColor: Theme.of(context).colorScheme.error,
+                    content: Text(e.toString().replaceFirst('Exception: ', '')),
+                  ),
+                );
+              }
             },
             child: Text(settings.t('Save changes', 'Guardar cambios')),
           ),
@@ -130,91 +162,136 @@ class _ProfilePageState extends State<ProfilePage> {
       listenable: settings,
       builder: (context, _) {
         final profile = _profile;
+        final session = getIt<SessionManager>().current;
+        final isOrg = session?.isOrganization ?? false;
 
         return Scaffold(
           appBar: BvIosHeader(
             title: settings.t('Profile', 'Perfil'),
             actions: [
-              CupertinoButton(
-                padding: const EdgeInsets.only(right: 14),
-                onPressed: () => _editProfile(settings),
-                child: Icon(
-                  CupertinoIcons.pencil,
-                  size: 19,
-                  color: scheme.primary,
+              if (!isOrg && profile != null)
+                CupertinoButton(
+                  padding: const EdgeInsets.only(right: 14),
+                  onPressed: () => _editProfile(settings),
+                  child: Icon(
+                    CupertinoIcons.pencil,
+                    size: 19,
+                    color: scheme.primary,
+                  ),
                 ),
-              ),
             ],
           ),
           body: SafeArea(
-            child: _isLoading || profile == null
+            child: _isLoading
                 ? const Center(child: CupertinoActivityIndicator())
-                : ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      const SizedBox(height: 8),
-                      Center(
-                        child: Container(
-                          width: 78,
-                          height: 78,
-                          decoration: BoxDecoration(
-                            color: scheme.primaryContainer,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: scheme.outlineVariant,
-                              width: 1,
+                : (!isOrg && profile == null)
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _errorMessage ??
+                                    settings.t(
+                                      'Could not load profile.',
+                                      'No se pudo cargar el perfil.',
+                                    ),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: scheme.error),
+                              ),
+                              const SizedBox(height: 12),
+                              OutlinedButton(
+                                onPressed: _load,
+                                child: Text(settings.t('Retry', 'Reintentar')),
+                              ),
+                              const SizedBox(height: 12),
+                              OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: scheme.error,
+                                  side: BorderSide(color: scheme.error, width: 1),
+                                ),
+                                onPressed: _signOut,
+                                child: Text(settings.t('Sign out', 'Cerrar sesión')),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          const SizedBox(height: 8),
+                          Center(
+                            child: Container(
+                              width: 78,
+                              height: 78,
+                              decoration: BoxDecoration(
+                                color: scheme.primaryContainer,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: scheme.outlineVariant,
+                                  width: 1,
+                                ),
+                              ),
+                              child: Icon(
+                                isOrg
+                                    ? CupertinoIcons.building_2_fill
+                                    : CupertinoIcons.person,
+                                size: 36,
+                                color: scheme.primary,
+                              ),
                             ),
                           ),
-                          child: Icon(
-                            CupertinoIcons.person,
-                            size: 36,
-                            color: scheme.primary,
+                          const SizedBox(height: 12),
+                          Text(
+                            isOrg
+                                ? (session?.fullName ?? 'Organization')
+                                : profile!.fullName,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurface,
+                            ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        profile.fullName,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w600,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${profile.universityName} · ${profile.accumulatedHours} ${settings.t('hours', 'horas')}',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      BvInsetGroup(
-                        children: [
-                          _KeyValueRow(
-                            label: settings.t('Student ID', 'Código'),
-                            value: profile.studentCode,
+                          const SizedBox(height: 4),
+                          Text(
+                            isOrg
+                                ? '${session?.email ?? ''} · ${settings.t('NGO Account', 'Cuenta ONG')}'
+                                : '${profile!.universityName} · ${profile.accumulatedHours} ${settings.t('hours', 'horas')}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
-                          _KeyValueRow(
-                            label: settings.t('Phone', 'Teléfono'),
-                            value: profile.phoneNumber,
-                          ),
-                          _KeyValueRow(
-                            label: settings.t('Causes', 'Causas'),
-                            value: profile.causes.isEmpty
-                                ? settings.t('Not set', 'Sin especificar')
-                                : profile.causes.join(', '),
-                          ),
-                          _KeyValueRow(
-                            label: settings.t('Format', 'Modalidad'),
-                            value: profile.preferredModality,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
+                          const SizedBox(height: 20),
+                          if (!isOrg && profile != null) ...[
+                            BvInsetGroup(
+                              children: [
+                                _KeyValueRow(
+                                  label: settings.t('Student ID', 'Código'),
+                                  value: profile.studentCode,
+                                ),
+                                _KeyValueRow(
+                                  label: settings.t('Phone', 'Teléfono'),
+                                  value: profile.phoneNumber,
+                                ),
+                                _KeyValueRow(
+                                  label: settings.t('Causes', 'Causas'),
+                                  value: profile.causes.isEmpty
+                                      ? settings.t('Not set', 'Sin especificar')
+                                      : profile.causes.join(', '),
+                                ),
+                                _KeyValueRow(
+                                  label: settings.t('Format', 'Modalidad'),
+                                  value: profile.preferredModality,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+                          ],
                       BvInsetGroup(
                         children: [
                           _SwitchRow(

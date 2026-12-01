@@ -1,0 +1,368 @@
+import 'dart:convert';
+
+import 'package:block_voluntariado/core/app_database.dart';
+import 'package:block_voluntariado/core/session_manager.dart';
+import 'package:block_voluntariado/feature/applications/infrastructure/application_api.dart';
+import 'package:block_voluntariado/feature/auth/infrastructure/auth_api.dart';
+import 'package:block_voluntariado/feature/certificates/infrastructure/certificate_api.dart';
+import 'package:block_voluntariado/feature/discovery/domain/volunteering.dart';
+import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_api.dart';
+import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_dao.dart';
+import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_repository_impl.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _InMemoryVolunteeringDao extends VolunteeringDao {
+  final List<Volunteering> items = [];
+
+  _InMemoryVolunteeringDao() : super(appDatabase: AppDatabase());
+
+  @override
+  Future<List<Volunteering>> getCachedConvocatorias() async =>
+      List<Volunteering>.from(items);
+
+  @override
+  Future<void> replaceConvocatorias(List<Volunteering> next) async {
+    items
+      ..clear()
+      ..addAll(next);
+  }
+
+  @override
+  Future<void> upsertConvocatoria(Volunteering item) async {
+    items.removeWhere((e) => e.id == item.id);
+    items.insert(0, item);
+  }
+}
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  group('AuthApi persistence contract', () {
+    test('registers ONG via /v1/auth/register/ong and signs in with username',
+        () async {
+      final requests = <String>[];
+      final client = MockClient((request) async {
+        requests.add('${request.method} ${request.url.path}');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+
+        if (request.url.path.endsWith('/v1/auth/register/ong')) {
+          expect(body['email'], equals('ong@lima.org'));
+          expect(body['password'], equals('Secret123!'));
+          return http.Response(
+            jsonEncode({
+              'id': 12,
+              'username': 'ong@lima.org',
+              'roles': ['ROLE_ORGANIZATION'],
+            }),
+            201,
+          );
+        }
+
+        if (request.url.path.endsWith('/v1/auth/login')) {
+          expect(body['username'], equals('ong@lima.org'));
+          expect(body.containsKey('email'), isFalse);
+          return http.Response(
+            jsonEncode({
+              'id': 12,
+              'username': 'ong@lima.org',
+              'token': 'jwt-ong-123',
+              'roles': ['ROLE_ORGANIZATION'],
+              'volunteerId': null,
+            }),
+            200,
+          );
+        }
+
+        return http.Response('Not found', 404);
+      });
+
+      final sessionManager = SessionManager();
+      final api = AuthApi(sessionManager: sessionManager, client: client);
+
+      final session = await api.register(
+        email: 'ong@lima.org',
+        password: 'Secret123!',
+        fullName: 'ONG Lima',
+        role: 'ROLE_ORGANIZATION',
+      );
+
+      expect(requests, [
+        'POST /api/v1/auth/register/ong',
+        'POST /api/v1/auth/login',
+      ]);
+      expect(session.token, equals('jwt-ong-123'));
+      expect(session.isOrganization, isTrue);
+      expect(sessionManager.current?.userId, equals(12));
+    });
+
+    test('throws on HTTP 401/409 instead of saving fake offline session',
+        () async {
+      final client = MockClient((request) async {
+        return http.Response(
+          jsonEncode({'message': 'Username or email already exists'}),
+          409,
+        );
+      });
+
+      final sessionManager = SessionManager();
+      final api = AuthApi(sessionManager: sessionManager, client: client);
+
+      await expectLater(
+        api.register(
+          email: 'dup@upc.edu.pe',
+          password: 'Secret123!',
+          fullName: 'Ana Perez',
+          role: 'ROLE_STUDENT',
+        ),
+        throwsException,
+      );
+      expect(sessionManager.current, isNull);
+    });
+  });
+
+  group('VolunteeringApi & Repository persistence QA', () {
+    test('POST /v1/convocatorias (201) + PATCH /publicar (200) and GET list',
+        () async {
+      final sessionManager = SessionManager();
+      await sessionManager.save(
+        const UserSession(
+          token: 'jwt-ong',
+          userId: 2,
+          volunteerId: null,
+          email: 'ong@techo.org',
+          fullName: 'TECHO',
+          role: 'ROLE_ORGANIZATION',
+        ),
+      );
+
+      final requests = <String>[];
+      final client = MockClient((request) async {
+        requests.add('${request.method} ${request.url.path}');
+        if (request.method == 'POST' &&
+            request.url.path.endsWith('/v1/convocatorias')) {
+          expect(request.headers['Authorization'], equals('Bearer jwt-ong'));
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['title'], equals('Park Cleanup'));
+          expect((body['horario'] as Map)['startDate'], equals('2026-12-10'));
+          expect((body['ubicacion'] as Map)['district'], equals('Miraflores'));
+          return http.Response(
+            jsonEncode({
+              'id': 99,
+              'organizationId': 2,
+              'title': 'Park Cleanup',
+              'description': 'Clean park',
+              'causeType': 'Environment',
+              'totalVacancies': 20,
+              'occupiedVacancies': 0,
+              'horario': {
+                'startDate': '2026-12-10',
+                'endDate': '2026-12-10',
+                'startTime': '09:00',
+                'endTime': '13:00',
+              },
+              'ubicacion': {
+                'district': 'Miraflores',
+                'addressLine': 'Parque Kennedy',
+                'latitude': -12.1219,
+                'longitude': -77.0297,
+              },
+              'status': 'BORRADOR',
+            }),
+            201,
+          );
+        }
+
+        if (request.method == 'PATCH' &&
+            request.url.path.endsWith('/v1/convocatorias/99/publicar')) {
+          expect(request.headers['Authorization'], equals('Bearer jwt-ong'));
+          return http.Response(
+            jsonEncode({
+              'id': 99,
+              'organizationId': 2,
+              'title': 'Park Cleanup',
+              'description': 'Clean park',
+              'causeType': 'Environment',
+              'totalVacancies': 20,
+              'occupiedVacancies': 0,
+              'horario': {
+                'startDate': '2026-12-10',
+                'endDate': '2026-12-10',
+                'startTime': '09:00',
+                'endTime': '13:00',
+              },
+              'ubicacion': {
+                'district': 'Miraflores',
+                'addressLine': 'Parque Kennedy',
+                'latitude': -12.1219,
+                'longitude': -77.0297,
+              },
+              'status': 'PUBLICADA',
+            }),
+            200,
+          );
+        }
+
+        if (request.method == 'GET' &&
+            request.url.path.endsWith('/v1/convocatorias')) {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 1,
+                'organizationId': 2,
+                'title': 'Existing Opportunity',
+                'description': 'Seeded',
+                'causeType': 'Education',
+                'totalVacancies': 10,
+                'occupiedVacancies': 0,
+                'status': 'PUBLICADA',
+              },
+              {
+                'id': 99,
+                'organizationId': 2,
+                'title': 'Park Cleanup',
+                'description': 'Clean park',
+                'causeType': 'Environment',
+                'totalVacancies': 20,
+                'occupiedVacancies': 0,
+                'status': 'PUBLICADA',
+              },
+            ]),
+            200,
+          );
+        }
+
+        return http.Response('Not found', 404);
+      });
+
+      final dao = _InMemoryVolunteeringDao();
+      final api = VolunteeringApi(sessionManager: sessionManager, client: client);
+      final repo = Volunteeringrepositoryimpl(api: api, dao: dao);
+
+      final created = await repo.createVolunteering(
+        organizationId: 2,
+        title: 'Park Cleanup',
+        description: 'Clean park',
+        causeType: 'Environment',
+        totalVacancies: 20,
+        startDate: '2026-12-10',
+        endDate: '2026-12-10',
+        startTime: '09:00',
+        endTime: '13:00',
+        addressLine: 'Parque Kennedy',
+        district: 'Miraflores',
+        latitude: -12.1219,
+        longitude: -77.0297,
+      );
+
+      expect(created.id, equals(99));
+      expect(created.status, equals('PUBLICADA'));
+
+      final list = await repo.getVolunteering();
+      expect(list.length, equals(2));
+      expect(dao.items.length, equals(2));
+      expect(requests, [
+        'POST /api/v1/convocatorias',
+        'PATCH /api/v1/convocatorias/99/publicar',
+        'GET /api/v1/convocatorias',
+      ]);
+    });
+
+    for (final statusCode in [400, 401, 500]) {
+      test('createVolunteering throws on HTTP $statusCode without faking cache',
+          () async {
+        final sessionManager = SessionManager();
+        await sessionManager.save(
+          const UserSession(
+            token: 'jwt-ong',
+            userId: 2,
+            volunteerId: null,
+            email: 'ong@techo.org',
+            fullName: 'TECHO',
+            role: 'ROLE_ORGANIZATION',
+          ),
+        );
+
+        final client = MockClient((_) async {
+          return http.Response(
+            jsonEncode({'message': 'Error $statusCode'}),
+            statusCode,
+          );
+        });
+
+        final dao = _InMemoryVolunteeringDao();
+        final api =
+            VolunteeringApi(sessionManager: sessionManager, client: client);
+        final repo = Volunteeringrepositoryimpl(api: api, dao: dao);
+
+        await expectLater(
+          repo.createVolunteering(
+            organizationId: 2,
+            title: 'Should Fail',
+            description: 'Desc',
+            causeType: 'Environment',
+            totalVacancies: 10,
+            startDate: '2026-12-10',
+            endDate: '2026-12-10',
+            startTime: '09:00',
+            endTime: '13:00',
+            addressLine: 'Lima',
+            district: 'Miraflores',
+          ),
+          throwsException,
+        );
+        expect(dao.items, isEmpty);
+      });
+    }
+  });
+
+  group('Applications & Certificates API contract', () {
+    test('CertificateApi fetches /v1/volunteers/{id}/certificados cleanly',
+        () async {
+      final sessionManager = SessionManager();
+      await sessionManager.save(
+        const UserSession(
+          token: 'jwt-student',
+          userId: 1,
+          volunteerId: 5,
+          email: 'student@upc.edu.pe',
+          fullName: 'Student',
+          role: 'ROLE_STUDENT',
+        ),
+      );
+
+      final client = MockClient((request) async {
+        expect(request.url.path, equals('/api/v1/volunteers/5/certificados'));
+        return http.Response('[]', 200);
+      });
+
+      final api = CertificateApi(sessionManager: sessionManager, client: client);
+      final certs = await api.getVolunteerCertificates(5);
+      expect(certs, isEmpty);
+    });
+
+    test('ApplicationApi throws on 401 when applying without valid session',
+        () async {
+      final sessionManager = SessionManager();
+      final client = MockClient((_) async => http.Response('', 401));
+      final api = ApplicationApi(
+        sessionManager: sessionManager,
+        appDatabase: AppDatabase(),
+        client: client,
+      );
+
+      await expectLater(
+        api.apply(
+          convocatoriaId: 1,
+          convocatoriaTitle: 'Cleanup',
+          motivation: 'Ready',
+        ),
+        throwsException,
+      );
+    });
+  });
+}

@@ -21,14 +21,27 @@ class VolunteeringApi {
     };
   }
 
+  String _extractError(http.Response response, String fallback) {
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        final msg = decoded['message'] ?? decoded['error'] ?? decoded['detail'];
+        if (msg != null && msg.toString().trim().isNotEmpty) {
+          return '${msg.toString()} (${response.statusCode})';
+        }
+      }
+    } catch (_) {}
+    return '$fallback (${response.statusCode})';
+  }
+
   Future<List<VolunteeringDto>> getVolunteering() async {
-    final uri = Uri.parse('${ApiConfig.baseUrl}/v1/volunteering/convocatorias');
+    final uri = Uri.parse('${ApiConfig.baseUrl}/v1/convocatorias');
     final response = await client
         .get(uri, headers: _headers())
-        .timeout(const Duration(seconds: 8));
+        .timeout(const Duration(seconds: 30));
 
     if (response.statusCode != HttpStatus.ok) {
-      throw Exception('Failed to load volunteering (${response.statusCode})');
+      throw Exception(_extractError(response, 'Failed to load volunteering'));
     }
 
     final list = jsonDecode(response.body) as List<dynamic>;
@@ -52,30 +65,36 @@ class VolunteeringApi {
     double? latitude,
     double? longitude,
   }) async {
-    final uri = Uri.parse('${ApiConfig.baseUrl}/v1/volunteering/convocatorias');
-    final response = await client.post(
-      uri,
-      headers: _headers(),
-      body: jsonEncode({
-        'organizationId': organizationId,
-        'title': title,
-        'description': description,
-        'causeType': causeType,
-        'totalVacancies': totalVacancies,
-        'startDate': startDate,
-        'endDate': endDate,
-        'startTime': startTime,
-        'endTime': endTime,
-        'addressLine': addressLine,
-        'district': district,
-        'latitude': latitude ?? -12.1041,
-        'longitude': longitude ?? -76.9630,
-      }),
-    );
+    final uri = Uri.parse('${ApiConfig.baseUrl}/v1/convocatorias');
+    final response = await client
+        .post(
+          uri,
+          headers: _headers(),
+          body: jsonEncode({
+            if (organizationId > 0) 'organizationId': organizationId,
+            'title': title,
+            'description': description,
+            'causeType': causeType,
+            'totalVacancies': totalVacancies,
+            'horario': {
+              'startDate': startDate,
+              'endDate': endDate,
+              'startTime': startTime,
+              'endTime': endTime,
+            },
+            'ubicacion': {
+              'district': district,
+              'addressLine': addressLine,
+              'latitude': latitude ?? -12.1041,
+              'longitude': longitude ?? -76.9630,
+            },
+          }),
+        )
+        .timeout(const Duration(seconds: 30));
 
     if (response.statusCode != HttpStatus.ok &&
         response.statusCode != HttpStatus.created) {
-      throw Exception('Failed to create opportunity (${response.statusCode})');
+      throw Exception(_extractError(response, 'Failed to create opportunity'));
     }
 
     final created = VolunteeringDto.fromJson(
@@ -83,14 +102,20 @@ class VolunteeringApi {
     );
 
     final publishUri = Uri.parse(
-      '${ApiConfig.baseUrl}/v1/volunteering/convocatorias/${created.id}/publish',
+      '${ApiConfig.baseUrl}/v1/convocatorias/${created.id}/publicar',
     );
-    final publishResp = await client.post(publishUri, headers: _headers());
-    if (publishResp.statusCode == HttpStatus.ok) {
-      return VolunteeringDto.fromJson(
-        jsonDecode(publishResp.body) as Map<String, dynamic>,
+    final publishResp = await client
+        .patch(publishUri, headers: _headers())
+        .timeout(const Duration(seconds: 30));
+    if (publishResp.statusCode != HttpStatus.ok &&
+        publishResp.statusCode != HttpStatus.created) {
+      throw Exception(
+        _extractError(publishResp, 'Failed to publish opportunity'),
       );
     }
-    return created;
+
+    return VolunteeringDto.fromJson(
+      jsonDecode(publishResp.body) as Map<String, dynamic>,
+    );
   }
 }

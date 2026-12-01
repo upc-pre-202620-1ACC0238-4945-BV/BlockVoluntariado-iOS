@@ -28,11 +28,13 @@ class ProfileApi {
   }
 
   Future<VolunteerProfile> getProfile(int volunteerId) async {
+    Object? remoteError;
     try {
-      final uri = Uri.parse('${ApiConfig.baseUrl}/v1/volunteers/$volunteerId');
+      final uri =
+          Uri.parse('${ApiConfig.baseUrl}/v1/volunteers/$volunteerId/profile');
       final response = await client
           .get(uri, headers: _headers())
-          .timeout(const Duration(seconds: 6));
+          .timeout(const Duration(seconds: 25));
       if (response.statusCode == HttpStatus.ok) {
         final profile = VolunteerProfile.fromJson(
           jsonDecode(response.body) as Map<String, dynamic>,
@@ -40,56 +42,62 @@ class ProfileApi {
         await _saveCache(profile);
         return profile;
       }
-    } catch (_) {}
+
+      final meUri = Uri.parse('${ApiConfig.baseUrl}/v1/volunteers/me');
+      final meResponse = await client
+          .get(meUri, headers: _headers())
+          .timeout(const Duration(seconds: 25));
+      if (meResponse.statusCode == HttpStatus.ok) {
+        final profile = VolunteerProfile.fromJson(
+          jsonDecode(meResponse.body) as Map<String, dynamic>,
+        );
+        await _saveCache(profile);
+        return profile;
+      }
+      remoteError = Exception(
+        'Failed to load volunteer profile (${response.statusCode})',
+      );
+    } catch (e) {
+      remoteError = e;
+    }
 
     final cached = await _getCache();
     if (cached != null) return cached;
 
-    final session = sessionManager.current;
-    final parts = (session?.fullName ?? 'Student Volunteer').split(' ');
-    return VolunteerProfile(
-      id: volunteerId,
-      userId: session?.userId ?? 1,
-      firstName: parts.isNotEmpty ? parts.first : 'Student',
-      lastName: parts.length > 1 ? parts.sublist(1).join(' ') : 'Volunteer',
-      dniDocument: '71234567',
-      universityName: 'UPC',
-      studentCode: 'U202210001',
-      phoneNumber: '999888777',
-      accumulatedHours: 12,
-      causes: const ['Environment', 'Education'],
-      availability: 'Weekends',
-      preferredModality: 'In person',
-    );
+    throw remoteError ?? Exception('Failed to load volunteer profile');
   }
 
   Future<VolunteerProfile> updateProfile(VolunteerProfile profile) async {
-    try {
-      final uri =
-          Uri.parse('${ApiConfig.baseUrl}/v1/volunteers/${profile.id}/profile');
-      final response = await client.put(
-        uri,
-        headers: _headers(),
-        body: jsonEncode({
-          'firstName': profile.firstName,
-          'lastName': profile.lastName,
-          'dniDocument': profile.dniDocument,
-          'universityName': profile.universityName,
-          'studentCode': profile.studentCode,
-          'phoneNumber': profile.phoneNumber,
-        }),
-      );
-      if (response.statusCode == HttpStatus.ok) {
-        final updated = VolunteerProfile.fromJson(
-          jsonDecode(response.body) as Map<String, dynamic>,
-        );
-        await _saveCache(updated);
-        return updated;
-      }
-    } catch (_) {}
+    final uri =
+        Uri.parse('${ApiConfig.baseUrl}/v1/volunteers/${profile.id}/profile');
+    final response = await client
+        .put(
+          uri,
+          headers: _headers(),
+          body: jsonEncode({
+            'firstName': profile.firstName,
+            'lastName': profile.lastName,
+            'universityName':
+                profile.universityName.trim().isEmpty ? 'UPC' : profile.universityName,
+            'studentCode': profile.studentCode.trim().isEmpty
+                ? 'U20260000${profile.id}'
+                : profile.studentCode,
+            'phoneNumber': profile.phoneNumber.trim().isEmpty
+                ? '+51 900000000'
+                : profile.phoneNumber,
+          }),
+        )
+        .timeout(const Duration(seconds: 25));
 
-    await _saveCache(profile);
-    return profile;
+    if (response.statusCode != HttpStatus.ok) {
+      throw Exception('Failed to update profile (${response.statusCode})');
+    }
+
+    final updated = VolunteerProfile.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+    await _saveCache(updated);
+    return updated;
   }
 
   Future<void> _saveCache(VolunteerProfile profile) async {

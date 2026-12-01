@@ -24,6 +24,7 @@ class _CertificatesPageState extends State<CertificatesPage> {
   bool _isLoading = true;
   bool _isVerifying = false;
   List<DigitalCertificate> _certificates = [];
+  String? _loadError;
   String? _verificationResult;
 
   @override
@@ -39,15 +40,37 @@ class _CertificatesPageState extends State<CertificatesPage> {
   }
 
   Future<void> _load() async {
-    setState(() => _isLoading = true);
-    final volunteerId = getIt<SessionManager>().current?.volunteerId ?? 1;
-    final items =
-        await getIt<CertificateApi>().getVolunteerCertificates(volunteerId);
-    if (!mounted) return;
+    final session = getIt<SessionManager>().current;
+    if (session == null || session.isOrganization || session.volunteerId == null) {
+      if (!mounted) return;
+      setState(() {
+        _certificates = [];
+        _loadError = null;
+        _isLoading = false;
+      });
+      return;
+    }
+
     setState(() {
-      _certificates = items;
-      _isLoading = false;
+      _isLoading = true;
+      _loadError = null;
     });
+    try {
+      final items = await getIt<CertificateApi>().getVolunteerCertificates(
+        session.volunteerId!,
+      );
+      if (!mounted) return;
+      setState(() {
+        _certificates = items;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = e.toString().replaceFirst('Exception: ', '');
+        _isLoading = false;
+      });
+    }
   }
 
   Future<void> _verifyHash(AppSettings settings, String raw) async {
@@ -290,6 +313,25 @@ class _CertificatesPageState extends State<CertificatesPage> {
                       child: Padding(
                         padding: EdgeInsets.all(24),
                         child: CupertinoActivityIndicator(),
+                      ),
+                    )
+                  else if (_loadError != null && _certificates.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        _loadError!,
+                        style: TextStyle(color: scheme.error),
+                      ),
+                    )
+                  else if (_certificates.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(
+                        settings.t(
+                          'No certificates issued yet.',
+                          'Aún no tienes certificados emitidos.',
+                        ),
+                        style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
                     )
                   else

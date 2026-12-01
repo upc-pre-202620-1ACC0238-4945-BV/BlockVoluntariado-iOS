@@ -246,23 +246,44 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
                             ? null
                             : () async {
                                 setModalState(() => isSubmitting = true);
-                                await getIt<ApplicationApi>().apply(
-                                  convocatoriaId: item.id,
-                                  convocatoriaTitle: item.titulo,
-                                  motivation: motivationController.text.trim(),
-                                );
-                                if (!ctx.mounted) return;
-                                Navigator.of(ctx).pop();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      settings.t(
-                                        'Application submitted successfully.',
-                                        'Postulación registrada correctamente.',
+                                try {
+                                  await getIt<ApplicationApi>().apply(
+                                    convocatoriaId: item.id,
+                                    convocatoriaTitle: item.titulo,
+                                    motivation: motivationController.text.trim(),
+                                  );
+                                  if (!ctx.mounted) return;
+                                  Navigator.of(ctx).pop();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        settings.t(
+                                          'Application submitted successfully.',
+                                          'Postulación registrada correctamente.',
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                );
+                                  );
+                                } catch (e) {
+                                  if (!ctx.mounted) return;
+                                  setModalState(() => isSubmitting = false);
+                                  final raw = e
+                                      .toString()
+                                      .replaceFirst('Exception: ', '');
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      backgroundColor: scheme.error,
+                                      content: Text(
+                                        raw.isNotEmpty
+                                            ? raw
+                                            : settings.t(
+                                                'Could not submit application.',
+                                                'No se pudo registrar la postulación.',
+                                              ),
+                                      ),
+                                    ),
+                                  );
+                                }
                               },
                         child: isSubmitting
                             ? const CupertinoActivityIndicator(
@@ -359,12 +380,35 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
                       ? const Center(child: CupertinoActivityIndicator())
                       : items.isEmpty
                           ? Center(
-                              child: Text(
-                                settings.t(
-                                  'No volunteer opportunities found.',
-                                  'No se encontraron convocatorias.',
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      widget.viewModel.errorMessage ??
+                                          settings.t(
+                                            'No volunteer opportunities found.',
+                                            'No se encontraron convocatorias.',
+                                          ),
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: widget.viewModel.errorMessage !=
+                                                null
+                                            ? scheme.error
+                                            : scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    OutlinedButton(
+                                      onPressed:
+                                          widget.viewModel.loadVolunteering,
+                                      child: Text(
+                                        settings.t('Retry', 'Reintentar'),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                style: TextStyle(color: scheme.onSurfaceVariant),
                               ),
                             )
                           : RefreshIndicator(

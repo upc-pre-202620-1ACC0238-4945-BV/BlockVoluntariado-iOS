@@ -11,21 +11,25 @@ class Volunteeringrepositoryimpl implements Volunteeringrepository {
 
   @override
   Future<List<Volunteering>> getVolunteering() async {
-    try {
-      if (api != null) {
+    Object? remoteError;
+    if (api != null) {
+      try {
         final dtos = await api!.getVolunteering();
         final list = dtos.map((e) => e.toDomain()).toList();
         await dao?.replaceConvocatorias(list);
         return list;
+      } catch (e) {
+        remoteError = e;
       }
-    } catch (_) {
-      // Fallback transparently to local SQLite cache when offline.
     }
 
     final cached = await dao?.getCachedConvocatorias() ?? const [];
     if (cached.isNotEmpty) return cached;
 
-    return _offlineSeed();
+    if (api == null) {
+      return _offlineSeed();
+    }
+    throw remoteError ?? Exception('Unable to load volunteering opportunities');
   }
 
   @override
@@ -44,53 +48,28 @@ class Volunteeringrepositoryimpl implements Volunteeringrepository {
     double? latitude,
     double? longitude,
   }) async {
-    if (api != null) {
-      try {
-        final created = await api!.createAndPublishVolunteering(
-          organizationId: organizationId,
-          title: title,
-          description: description,
-          causeType: causeType,
-          totalVacancies: totalVacancies,
-          startDate: startDate,
-          endDate: endDate,
-          startTime: startTime,
-          endTime: endTime,
-          addressLine: addressLine,
-          district: district,
-          latitude: latitude,
-          longitude: longitude,
-        );
-        final domain = created.toDomain();
-        await dao?.upsertConvocatoria(domain);
-        return domain;
-      } catch (_) {
-        // Store locally so creation remains testable even without Azure live.
-      }
+    if (api == null) {
+      throw StateError('VolunteeringApi is not configured');
     }
 
-    final local = Volunteering(
-      id: DateTime.now().millisecondsSinceEpoch % 100000,
+    final created = await api!.createAndPublishVolunteering(
       organizationId: organizationId,
-      titulo: title,
-      descripcion: description,
-      causaType: causeType,
-      totalVacantes: '$totalVacancies',
-      ocupadas: '0',
-      fecha: startDate,
+      title: title,
+      description: description,
+      causeType: causeType,
+      totalVacancies: totalVacancies,
+      startDate: startDate,
       endDate: endDate,
-      horaInicio: startTime,
-      horaFin: endTime,
-      ubicacion: addressLine,
-      distrito: district,
-      latitude: latitude ?? -12.1041,
-      longitude: longitude ?? -76.9630,
-      status: 'PUBLICADA',
-      image: 'assets/images/volunteering_1.png',
-      vacantes: totalVacancies,
+      startTime: startTime,
+      endTime: endTime,
+      addressLine: addressLine,
+      district: district,
+      latitude: latitude,
+      longitude: longitude,
     );
-    await dao?.upsertConvocatoria(local);
-    return local;
+    final domain = created.toDomain();
+    await dao?.upsertConvocatoria(domain);
+    return domain;
   }
 
   @override

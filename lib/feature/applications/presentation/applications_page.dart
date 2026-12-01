@@ -17,6 +17,7 @@ class ApplicationsPage extends StatefulWidget {
 class _ApplicationsPageState extends State<ApplicationsPage> {
   String _selectedTab = 'PENDIENTE';
   bool _isLoading = true;
+  String? _errorMessage;
   List<ApplicationItem> _items = [];
 
   @override
@@ -26,19 +27,52 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
   }
 
   Future<void> _load() async {
-    setState(() => _isLoading = true);
-    final volunteerId = getIt<SessionManager>().current?.volunteerId ?? 1;
-    final items = await getIt<ApplicationApi>().getVolunteerApplications(volunteerId);
-    if (!mounted) return;
+    final session = getIt<SessionManager>().current;
+    if (session == null || session.isOrganization || session.volunteerId == null) {
+      if (!mounted) return;
+      setState(() {
+        _items = [];
+        _errorMessage = null;
+        _isLoading = false;
+      });
+      return;
+    }
+
     setState(() {
-      _items = items;
-      _isLoading = false;
+      _isLoading = true;
+      _errorMessage = null;
     });
+    try {
+      final items = await getIt<ApplicationApi>().getVolunteerApplications(
+        session.volunteerId!,
+      );
+      if (!mounted) return;
+      setState(() {
+        _items = items;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.toString().replaceFirst('Exception: ', '');
+        _isLoading = false;
+      });
+    }
   }
 
   Future<void> _cancel(ApplicationItem item) async {
-    await getIt<ApplicationApi>().cancelApplication(item.id);
-    await _load();
+    try {
+      await getIt<ApplicationApi>().cancelApplication(item.id);
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Theme.of(context).colorScheme.error,
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+        ),
+      );
+    }
   }
 
   @override
@@ -90,17 +124,40 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
                 Expanded(
                   child: _isLoading
                       ? const Center(child: CupertinoActivityIndicator())
-                      : filtered.isEmpty
+                      : _errorMessage != null && filtered.isEmpty
                           ? Center(
-                              child: Text(
-                                settings.t(
-                                  'No applications in this status.',
-                                  'No tienes postulaciones en este estado.',
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _errorMessage!,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(color: scheme.error),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    OutlinedButton(
+                                      onPressed: _load,
+                                      child: Text(
+                                        settings.t('Retry', 'Reintentar'),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                style: TextStyle(color: scheme.onSurfaceVariant),
                               ),
                             )
-                          : RefreshIndicator(
+                          : filtered.isEmpty
+                              ? Center(
+                                  child: Text(
+                                    settings.t(
+                                      'No applications in this status.',
+                                      'No tienes postulaciones en este estado.',
+                                    ),
+                                    style: TextStyle(color: scheme.onSurfaceVariant),
+                                  ),
+                                )
+                              : RefreshIndicator(
                               onRefresh: _load,
                               child: ListView(
                                 padding: const EdgeInsets.all(16),

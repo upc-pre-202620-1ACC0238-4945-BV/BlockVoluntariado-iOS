@@ -1,6 +1,5 @@
 import 'package:block_voluntariado/core/app_settings.dart';
 import 'package:block_voluntariado/core/service_locator.dart';
-import 'package:block_voluntariado/core/session_manager.dart';
 import 'package:block_voluntariado/core/theme.dart';
 import 'package:block_voluntariado/core/ui_components.dart';
 import 'package:block_voluntariado/feature/auth/infrastructure/auth_api.dart';
@@ -58,34 +57,16 @@ class _LoginPageState extends State<LoginPage> {
         MaterialPageRoute(builder: (_) => const Mainpage()),
         (_) => false,
       );
-    } catch (_) {
-      // Allow local offline evaluation session with the seeded demo credentials
-      if (email == 'volunteer@upc.edu.pe' && password == 'Demo123!') {
-        await getIt<SessionManager>().save(
-          const UserSession(
-            token: 'offline-demo-session',
-            userId: 1,
-            volunteerId: 1,
-            email: 'volunteer@upc.edu.pe',
-            fullName: 'Sebastian Tavara',
-            role: 'ROLE_STUDENT',
-          ),
-        );
-        if (!mounted) return;
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const Mainpage()),
-          (_) => false,
-        );
-        return;
-      }
-
+    } catch (e) {
       if (!mounted) return;
+      final raw = e.toString().replaceFirst('Exception: ', '');
       setState(() {
-        _errorMessage = settings.t(
-          'Could not sign in. Verify your backend connection or use Demo Credentials.',
-          'No se pudo iniciar sesión. Verifica el servidor o usa las credenciales Demo.',
-        );
+        _errorMessage = raw.isNotEmpty
+            ? raw
+            : settings.t(
+                'Could not sign in. Verify your credentials and backend connection.',
+                'No se pudo iniciar sesión. Verifica tus credenciales y conexión.',
+              );
       });
     } finally {
       if (mounted) {
@@ -95,8 +76,8 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   void _fillDemoCredentials() {
-    _emailController.text = 'volunteer@upc.edu.pe';
-    _passwordController.text = 'Demo123!';
+    _emailController.text = 'student@upc.edu.pe';
+    _passwordController.text = 'Student123!';
   }
 
   @override
@@ -181,7 +162,7 @@ class _LoginPageState extends State<LoginPage> {
                     keyboardType: TextInputType.emailAddress,
                     decoration: InputDecoration(
                       labelText: settings.t('Email address', 'Correo institucional'),
-                      hintText: 'volunteer@upc.edu.pe',
+                      hintText: 'student@upc.edu.pe',
                     ),
                   ),
                   const SizedBox(height: 14),

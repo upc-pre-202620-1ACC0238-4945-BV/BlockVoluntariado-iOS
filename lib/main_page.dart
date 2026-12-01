@@ -29,7 +29,14 @@ class _MainpageState extends State<Mainpage> {
     _pages = [
       DiscoveryPage(viewModel: _discoveryViewModel),
       const ApplicationsPage(),
-      const VolunteeringPage(),
+      VolunteeringPage(
+        onOpportunityPublished: () {
+          _discoveryViewModel.loadVolunteering();
+          if (mounted) {
+            setState(() => _selectedIndex = 0);
+          }
+        },
+      ),
       const CertificatesPage(),
       const ProfilePage(),
     ];

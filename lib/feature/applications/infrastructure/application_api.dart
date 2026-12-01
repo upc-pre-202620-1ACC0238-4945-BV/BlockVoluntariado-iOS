@@ -27,14 +27,28 @@ class ApplicationApi {
     };
   }
 
+  String _extractError(http.Response response, String fallback) {
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        final msg = decoded['message'] ?? decoded['error'] ?? decoded['detail'];
+        if (msg != null && msg.toString().trim().isNotEmpty) {
+          return '${msg.toString()} (${response.statusCode})';
+        }
+      }
+    } catch (_) {}
+    return '$fallback (${response.statusCode})';
+  }
+
   Future<List<ApplicationItem>> getVolunteerApplications(int volunteerId) async {
+    Object? remoteError;
     try {
       final uri = Uri.parse(
-        '${ApiConfig.baseUrl}/v1/applications/volunteer/$volunteerId',
+        '${ApiConfig.baseUrl}/v1/volunteers/$volunteerId/postulaciones',
       );
       final response = await client
           .get(uri, headers: _headers())
-          .timeout(const Duration(seconds: 6));
+          .timeout(const Duration(seconds: 25));
       if (response.statusCode == HttpStatus.ok) {
         final list = jsonDecode(response.body) as List<dynamic>;
         final items = list
@@ -43,10 +57,16 @@ class ApplicationApi {
         await _cacheApplications(items);
         return items;
       }
-    } catch (_) {
-      // Fallback to local SQLite cache
+      remoteError = Exception(
+        _extractError(response, 'Failed to load applications'),
+      );
+    } catch (e) {
+      remoteError = e;
     }
-    return _getCachedApplications();
+
+    final cached = await _getCachedApplications();
+    if (cached.isNotEmpty) return cached;
+    throw remoteError ?? Exception('Failed to load applications');
   }
 
   Future<ApplicationItem> apply({
@@ -54,49 +74,64 @@ class ApplicationApi {
     required String convocatoriaTitle,
     required String motivation,
   }) async {
-    final volunteerId = sessionManager.current?.volunteerId ?? 1;
-    try {
-      final uri = Uri.parse('${ApiConfig.baseUrl}/v1/applications');
-      final response = await client.post(
-        uri,
-        headers: _headers(),
-        body: jsonEncode({
-          'volunteerId': volunteerId,
-          'convocatoriaId': convocatoriaId,
-          'motivationMessage': motivation,
-        }),
+    final volunteerId = sessionManager.current?.volunteerId;
+    if (volunteerId == null || volunteerId <= 0) {
+      throw Exception(
+        'Only registered volunteer accounts can apply to opportunities.',
       );
-      if (response.statusCode == HttpStatus.ok ||
-          response.statusCode == HttpStatus.created) {
-        final created = ApplicationItem.fromJson(
-          jsonDecode(response.body) as Map<String, dynamic>,
-        );
-        await _upsertApplication(created);
-        return created;
-      }
-    } catch (_) {
-      // Save locally when backend is unavailable
     }
 
-    final local = ApplicationItem(
-      id: DateTime.now().millisecondsSinceEpoch % 100000,
-      convocatoriaId: convocatoriaId,
-      convocatoriaTitle: convocatoriaTitle,
-      organizationName: 'BlockVoluntariado Partner',
-      status: 'PENDIENTE',
-      motivation: motivation,
-      appliedAt: DateTime.now().toIso8601String().split('T').first,
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/v1/convocatorias/$convocatoriaId/postulaciones',
     );
-    await _upsertApplication(local);
-    return local;
+    final response = await client
+        .post(
+          uri,
+          headers: _headers(),
+          body: jsonEncode({
+            'volunteerId': volunteerId,
+            if (motivation.trim().isNotEmpty)
+              'motivationMessage': motivation.trim(),
+          }),
+        )
+        .timeout(const Duration(seconds: 25));
+
+    if (response.statusCode != HttpStatus.ok &&
+        response.statusCode != HttpStatus.created) {
+      throw Exception(
+        _extractError(response, 'Failed to submit application'),
+      );
+    }
+
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    final parsed = ApplicationItem.fromJson(decoded);
+    final created = ApplicationItem(
+      id: parsed.id,
+      convocatoriaId: parsed.convocatoriaId,
+      convocatoriaTitle: decoded['convocatoriaTitle'] != null
+          ? parsed.convocatoriaTitle
+          : convocatoriaTitle,
+      organizationName: parsed.organizationName,
+      status: parsed.status,
+      motivation: parsed.motivation.isNotEmpty ? parsed.motivation : motivation,
+      appliedAt: parsed.appliedAt,
+    );
+    await _upsertApplication(created);
+    return created;
   }
 
   Future<void> cancelApplication(int id) async {
-    try {
-      final uri =
-          Uri.parse('${ApiConfig.baseUrl}/v1/applications/$id/cancel');
-      await client.patch(uri, headers: _headers());
-    } catch (_) {}
+    final uri = Uri.parse('${ApiConfig.baseUrl}/v1/postulaciones/$id/cancelar');
+    final response = await client
+        .patch(uri, headers: _headers())
+        .timeout(const Duration(seconds: 25));
+
+    if (response.statusCode != HttpStatus.ok &&
+        response.statusCode != HttpStatus.noContent) {
+      throw Exception(
+        _extractError(response, 'Failed to cancel application'),
+      );
+    }
 
     final db = await appDatabase.database;
     await db.update(

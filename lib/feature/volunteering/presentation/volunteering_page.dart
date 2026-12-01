@@ -9,7 +9,9 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 class VolunteeringPage extends StatefulWidget {
-  const VolunteeringPage({super.key});
+  final VoidCallback? onOpportunityPublished;
+
+  const VolunteeringPage({super.key, this.onOpportunityPublished});
 
   @override
   State<VolunteeringPage> createState() => _VolunteeringPageState();
@@ -83,9 +85,25 @@ class _VolunteeringPageState extends State<VolunteeringPage> {
   Future<void> _submitForm(AppSettings settings) async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
+    final session = getIt<SessionManager>().current;
+    if (session == null || !session.isAuthenticated) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            settings.t(
+              'You must sign in before publishing an opportunity.',
+              'Debes iniciar sesión para publicar un voluntariado.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
     setState(() => _isSubmitting = true);
     final formattedDate = _selectedDate.toIso8601String().split('T').first;
-    final orgId = getIt<SessionManager>().current?.userId ?? 1;
+    final orgId = session.userId;
+    final vacancies = int.tryParse(_vacanciesController.text.trim()) ?? 20;
 
     try {
       await getIt<Volunteeringrepository>().createVolunteering(
@@ -93,7 +111,7 @@ class _VolunteeringPageState extends State<VolunteeringPage> {
         title: _titleController.text.trim(),
         description: _descriptionController.text.trim(),
         causeType: _cause,
-        totalVacancies: int.tryParse(_vacanciesController.text.trim()) ?? 20,
+        totalVacancies: vacancies < 1 ? 1 : vacancies,
         startDate: formattedDate,
         endDate: formattedDate,
         startTime: '09:00',
@@ -124,6 +142,23 @@ class _VolunteeringPageState extends State<VolunteeringPage> {
         _lon = null;
         _geocodeNotice = null;
       });
+      widget.onOpportunityPublished?.call();
+    } catch (e) {
+      if (!mounted) return;
+      final raw = e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Theme.of(context).colorScheme.error,
+          content: Text(
+            raw.isNotEmpty
+                ? raw
+                : settings.t(
+                    'Failed to publish opportunity on server.',
+                    'No se pudo publicar el voluntariado en el servidor.',
+                  ),
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
