@@ -225,6 +225,8 @@ class ProfileApi {
       );
     } on MissingPluginException {
       // sqflite is unavailable in headless unit tests.
+    } on StateError {
+      // sqflite databaseFactory is not initialized in headless desktop/CI tests.
     }
   }
 
@@ -235,6 +237,8 @@ class ProfileApi {
       if (rows.isEmpty) return null;
       return VolunteerProfile.fromDbMap(rows.first);
     } on MissingPluginException {
+      return null;
+    } on StateError {
       return null;
     }
   }
