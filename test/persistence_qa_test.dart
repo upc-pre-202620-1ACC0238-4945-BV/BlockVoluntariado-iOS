@@ -17,6 +17,8 @@ import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_repository_impl.dart';
 import 'package:block_voluntariado/feature/discovery/presentation/discovery_view_model.dart';
 import 'package:block_voluntariado/feature/notifications/infrastructure/notification_api.dart';
+import 'package:block_voluntariado/feature/notifications/infrastructure/notification_store.dart';
+import 'package:flutter/services.dart';
 import 'package:block_voluntariado/feature/profile/domain/organization_profile.dart';
 import 'package:block_voluntariado/feature/profile/domain/volunteer_profile.dart';
 import 'package:block_voluntariado/feature/profile/infrastructure/profile_api.dart';
@@ -834,6 +836,85 @@ void main() {
       vm.markApplied(7, 'PENDIENTE');
       expect(vm.volunteering.first.ocupadas, equals('2'));
       expect(vm.volunteering.first.availableVacancies, equals(3));
+    });
+
+    test('NotificationStore triggers sound once for batch of fresh unread notifications', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final methodCalls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('com.bv.blockvoluntariado/notifications'),
+        (call) async {
+          methodCalls.add(call);
+          return true;
+        },
+      );
+
+      final sessionManager = SessionManager();
+      await sessionManager.save(
+        const UserSession(
+          token: 'jwt-student',
+          userId: 99,
+          volunteerId: 15,
+          email: 'est@upc.edu.pe',
+          fullName: 'Lucia Vega',
+          role: 'ROLE_STUDENT',
+        ),
+      );
+      final client = MockClient((request) async {
+        if (request.url.path.endsWith('/v1/usuarios/99/notificaciones')) {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 101,
+                'userId': 99,
+                'title': 'Postulacion aceptada',
+                'message': 'Fuiste aceptada.',
+                'type': 'POSTULACION',
+                'isRead': false,
+                'sentAt': '2026-12-01T19:00:00',
+              },
+              {
+                'id': 102,
+                'userId': 99,
+                'title': 'Actividad iniciada',
+                'message': 'Ya puedes marcar asistencia.',
+                'type': 'ACTIVIDAD',
+                'isRead': false,
+                'sentAt': '2026-12-01T19:01:00',
+              },
+            ]),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/v1/usuarios/99/preferencias-notificaciones')) {
+          return http.Response(
+            jsonEncode({
+              'userId': 99,
+              'emailEnabled': true,
+              'pushEnabled': true,
+              'causeAlerts': true,
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final store = NotificationStore(
+        api: NotificationApi(sessionManager: sessionManager, client: client),
+        sessionManager: sessionManager,
+      );
+      await store.refresh();
+
+      final notifyCalls = methodCalls.where((c) => c.method == 'notify').toList();
+      expect(notifyCalls.length, equals(2));
+      expect((notifyCalls[0].arguments as Map)['playSound'], isTrue);
+      expect((notifyCalls[1].arguments as Map)['playSound'], isFalse);
+
+      methodCalls.clear();
+      await store.refresh(silent: true);
+      expect(methodCalls.where((c) => c.method == 'notify'), isEmpty);
     });
   });
 }

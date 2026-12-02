@@ -33,7 +33,7 @@ class NotificationStore extends ChangeNotifier {
     await refresh();
     _pollingTimer?.cancel();
     _pollingTimer = Timer.periodic(
-      const Duration(seconds: 20),
+      const Duration(seconds: 8),
       (_) => refresh(silent: true),
     );
   }
@@ -41,6 +41,8 @@ class NotificationStore extends ChangeNotifier {
   void stopPolling() {
     _pollingTimer?.cancel();
     _pollingTimer = null;
+    _items = [];
+    _preferences = null;
   }
 
   Future<void> requestNativePermission() async {
@@ -119,12 +121,16 @@ class NotificationStore extends ChangeNotifier {
     seen.addAll(freshUnread.map((e) => e.id.toString()));
     await prefs.setStringList(key, seen.toList());
 
-    for (final notif in freshUnread.take(3)) {
+    final pushEnabled = _preferences?.pushEnabled ?? true;
+    final batch = freshUnread.take(3).toList();
+    for (var i = 0; i < batch.length; i++) {
+      final notif = batch[i];
       try {
         await _channel.invokeMethod('notify', {
           'id': notif.id,
           'title': notif.title,
           'body': notif.message,
+          'playSound': pushEnabled && i == 0,
         });
       } catch (_) {}
     }

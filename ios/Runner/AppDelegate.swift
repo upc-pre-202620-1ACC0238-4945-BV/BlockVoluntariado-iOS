@@ -1,3 +1,4 @@
+import AudioToolbox
 import AVFoundation
 import Flutter
 import UIKit
@@ -6,6 +7,7 @@ import UserNotifications
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var audioPlayer: AVAudioPlayer?
+  private var lastSoundPlayedAt: Date?
 
   override func application(
     _ application: UIApplication,
@@ -29,15 +31,18 @@ import UserNotifications
           DispatchQueue.main.async { result(granted) }
         }
       case "playSound":
-        self?.playBundledSound()
+        self?.playBundledSound(force: true)
         result(true)
       case "notify":
         let args = call.arguments as? [String: Any]
         let id = (args?["id"] as? NSNumber)?.stringValue ?? UUID().uuidString
         let title = args?["title"] as? String ?? "BlockVoluntariado"
         let body = args?["body"] as? String ?? ""
+        let shouldPlaySound = (args?["playSound"] as? Bool) ?? true
         self?.showLocalNotification(id: id, title: title, body: body)
-        self?.playBundledSound()
+        if shouldPlaySound {
+          self?.playBundledSound(force: false)
+        }
         result(true)
       default:
         result(FlutterMethodNotImplemented)
@@ -50,10 +55,11 @@ import UserNotifications
     willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
+    // Foreground sound is played directly via AVAudioPlayer (.playback) so silent mode/audio routing cannot swallow it
     if #available(iOS 14.0, *) {
-      completionHandler([.banner, .sound, .badge])
+      completionHandler([.banner, .badge])
     } else {
-      completionHandler([.alert, .sound, .badge])
+      completionHandler([.alert, .badge])
     }
   }
 
@@ -70,18 +76,44 @@ import UserNotifications
     UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
   }
 
-  private func playBundledSound() {
-    guard let url = Bundle.main.url(forResource: "notification-sound", withExtension: "caf") else {
-      return
+  private func playBundledSound(force: Bool) {
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else { return }
+      let now = Date()
+      if !force, let last = self.lastSoundPlayedAt, now.timeIntervalSince(last) < 1.2 {
+        return
+      }
+      self.lastSoundPlayedAt = now
+
+      guard let url = Bundle.main.url(forResource: "notification-sound", withExtension: "caf") else {
+        AudioServicesPlaySystemSound(1007)
+        return
+      }
+      do {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        try session.setActive(true)
+        self.audioPlayer?.stop()
+        let player = try AVAudioPlayer(contentsOf: url)
+        player.volume = 1.0
+        player.prepareToPlay()
+        if !player.play() {
+          self.playSystemSoundFileFallback(url: url)
+        }
+        self.audioPlayer = player
+      } catch {
+        self.playSystemSoundFileFallback(url: url)
+      }
     }
-    do {
-      try AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
-      try AVAudioSession.sharedInstance().setActive(true)
-      audioPlayer = try AVAudioPlayer(contentsOf: url)
-      audioPlayer?.prepareToPlay()
-      audioPlayer?.play()
-    } catch {
-      // Ignore audio errors on simulator/headless environments
+  }
+
+  private func playSystemSoundFileFallback(url: URL) {
+    var soundId: SystemSoundID = 0
+    let status = AudioServicesCreateSystemSoundID(url as CFURL, &soundId)
+    if status == kAudioServicesNoError, soundId != 0 {
+      AudioServicesPlaySystemSound(soundId)
+    } else {
+      AudioServicesPlaySystemSound(1007)
     }
   }
 }
