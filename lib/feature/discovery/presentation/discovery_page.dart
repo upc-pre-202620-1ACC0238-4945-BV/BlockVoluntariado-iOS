@@ -5,8 +5,12 @@ import 'package:block_voluntariado/core/session_manager.dart';
 import 'package:block_voluntariado/core/theme.dart';
 import 'package:block_voluntariado/core/ui_components.dart';
 import 'package:block_voluntariado/feature/applications/infrastructure/application_api.dart';
+import 'package:block_voluntariado/feature/certificates/infrastructure/evaluacion_api.dart';
 import 'package:block_voluntariado/feature/discovery/domain/volunteering.dart';
 import 'package:block_voluntariado/feature/discovery/presentation/discovery_view_model.dart';
+import 'package:block_voluntariado/feature/profile/domain/organization_profile.dart';
+import 'package:block_voluntariado/feature/profile/infrastructure/profile_api.dart';
+import 'package:block_voluntariado/feature/volunteering/infrastructure/organization_activity_api.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -229,6 +233,14 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 14),
+                      _HostOrganizationAndRatingsSection(
+                        convocatoriaId: item.id,
+                        organizationId: item.organizationId,
+                        currentUserId: session?.userId,
+                        isOrganization: isOrganization,
+                        settings: settings,
                       ),
                       const SizedBox(height: 14),
                       if (isOrganization)
@@ -704,6 +716,533 @@ class _DetailRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _HostOrganizationAndRatingsSection extends StatefulWidget {
+  final int convocatoriaId;
+  final int organizationId;
+  final int? currentUserId;
+  final bool isOrganization;
+  final AppSettings settings;
+
+  const _HostOrganizationAndRatingsSection({
+    required this.convocatoriaId,
+    required this.organizationId,
+    required this.currentUserId,
+    required this.isOrganization,
+    required this.settings,
+  });
+
+  @override
+  State<_HostOrganizationAndRatingsSection> createState() =>
+      _HostOrganizationAndRatingsSectionState();
+}
+
+class _HostOrganizationAndRatingsSectionState
+    extends State<_HostOrganizationAndRatingsSection> {
+  bool _loading = true;
+  OrganizationProfile? _orgProfile;
+  List<ReviewItem> _orgReviews = const [];
+  List<ParticipantRatingSummary> _participants = const [];
+  bool _canRateParticipants = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    setState(() => _loading = true);
+
+    OrganizationProfile? profile;
+    List<ReviewItem> orgReviews = const [];
+    List<ParticipantRatingSummary> participants = const [];
+    bool canRate = false;
+
+    try {
+      profile = await getIt<ProfileApi>()
+          .getOrganizationProfileByUserId(widget.organizationId);
+    } catch (_) {}
+
+    try {
+      orgReviews =
+          await getIt<EvaluacionApi>().getReviewsByTarget(widget.organizationId);
+    } catch (_) {}
+
+    if (widget.isOrganization) {
+      try {
+        participants = await getIt<EvaluacionApi>()
+            .getParticipantRatingsByConvocatoria(widget.convocatoriaId);
+      } catch (_) {}
+
+      if (widget.currentUserId != null &&
+          widget.currentUserId == widget.organizationId) {
+        try {
+          final activity = await getIt<OrganizationActivityApi>()
+              .getByConvocatoria(widget.convocatoriaId);
+          canRate = activity?.status == 'COMPLETADA';
+        } catch (_) {}
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _orgProfile = profile;
+      _orgReviews = orgReviews;
+      _participants = participants;
+      _canRateParticipants = canRate;
+      _loading = false;
+    });
+  }
+
+  Future<void> _openRateVolunteerDialog(
+    ParticipantRatingSummary participant,
+  ) async {
+    final settings = widget.settings;
+    int selectedScore = 5;
+    final feedbackController = TextEditingController();
+    bool submitting = false;
+    String? err;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(
+            settings.t('Rate Volunteer', 'Calificar Voluntario'),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  participant.volunteerName,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+                if (participant.volunteerUsername != null)
+                  Text(
+                    '@${participant.volunteerUsername}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(5, (idx) {
+                    final star = idx + 1;
+                    return IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 34),
+                      icon: Icon(
+                        star <= selectedScore
+                            ? CupertinoIcons.star_fill
+                            : CupertinoIcons.star,
+                        color: BvColors.orange,
+                        size: 25,
+                      ),
+                      onPressed: submitting
+                          ? null
+                          : () => setDialogState(() => selectedScore = star),
+                    );
+                  }),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: feedbackController,
+                  maxLines: 3,
+                  enabled: !submitting,
+                  decoration: InputDecoration(
+                    labelText: settings.t(
+                      'Comment (optional)',
+                      'Comentario (opcional)',
+                    ),
+                  ),
+                ),
+                if (err != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    err!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.of(ctx).pop(),
+              child: Text(settings.t('Cancel', 'Cancelar')),
+            ),
+            FilledButton(
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      setDialogState(() {
+                        submitting = true;
+                        err = null;
+                      });
+                      try {
+                        await getIt<EvaluacionApi>().reviewVolunteer(
+                          volunteerId: participant.volunteerId,
+                          score: selectedScore,
+                          feedback: feedbackController.text,
+                        );
+                        if (!ctx.mounted) return;
+                        Navigator.of(ctx).pop();
+                        await _loadData();
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              settings.t(
+                                'Participant rated successfully.',
+                                'Calificación enviada.',
+                              ),
+                            ),
+                          ),
+                        );
+                      } catch (e) {
+                        setDialogState(() {
+                          submitting = false;
+                          err = e.toString().replaceFirst('Exception: ', '');
+                        });
+                      }
+                    },
+              child: Text(settings.t('Submit', 'Enviar')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final settings = widget.settings;
+
+    if (_loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: Center(child: CupertinoActivityIndicator()),
+      );
+    }
+
+    final avgOrgScore = _orgReviews.isEmpty
+        ? null
+        : _orgReviews.map((r) => r.score).reduce((a, b) => a + b) /
+            _orgReviews.length;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    CupertinoIcons.building_2_fill,
+                    size: 16,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _orgProfile?.organizationName.isNotEmpty == true
+                          ? _orgProfile!.organizationName
+                          : settings.t(
+                              'Host NGO #${widget.organizationId}',
+                              'ONG Anfitriona #${widget.organizationId}',
+                            ),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  if (avgOrgScore != null) ...[
+                    const Icon(
+                      CupertinoIcons.star_fill,
+                      size: 13,
+                      color: BvColors.orange,
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      '${avgOrgScore.toStringAsFixed(1)} (${_orgReviews.length})',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (_orgProfile != null) ...[
+                const SizedBox(height: 6),
+                if (_orgProfile!.district.isNotEmpty ||
+                    _orgProfile!.ruc.isNotEmpty)
+                  Text(
+                    [
+                      if (_orgProfile!.district.isNotEmpty)
+                        _orgProfile!.district,
+                      if (_orgProfile!.ruc.isNotEmpty)
+                        'RUC: ${_orgProfile!.ruc}',
+                    ].join(' · '),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                if (_orgProfile!.phoneNumber.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Tel: ${_orgProfile!.phoneNumber}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                if (_orgProfile!.description.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    _orgProfile!.description,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                ],
+              ],
+              const SizedBox(height: 10),
+              Text(
+                settings.t(
+                  'Student Reviews (${_orgReviews.length})',
+                  'Calificaciones de estudiantes (${_orgReviews.length})',
+                ),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.primary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              if (_orgReviews.isEmpty)
+                Text(
+                  settings.t(
+                    'No student reviews yet.',
+                    'Aún no tiene calificaciones de estudiantes.',
+                  ),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                )
+              else
+                ..._orgReviews.take(5).map(
+                      (r) => Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    r.evaluadorUsername != null &&
+                                            r.evaluadorUsername!.isNotEmpty
+                                        ? '${r.displayAuthor} (@${r.evaluadorUsername})'
+                                        : r.displayAuthor,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: scheme.onSurface,
+                                    ),
+                                  ),
+                                ),
+                                const Icon(
+                                  CupertinoIcons.star_fill,
+                                  size: 12,
+                                  color: BvColors.orange,
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  '${r.score}/5',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: scheme.onSurface,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (r.feedback != null && r.feedback!.isNotEmpty)
+                              Text(
+                                r.feedback!,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+            ],
+          ),
+        ),
+        if (widget.isOrganization) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: scheme.outlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  settings.t(
+                    'Accepted Participants & Ratings (${_participants.length})',
+                    'Participantes y Calificaciones (${_participants.length})',
+                  ),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.primary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (_participants.isEmpty)
+                  Text(
+                    settings.t(
+                      'No accepted participants yet.',
+                      'Aún no hay participantes aceptados.',
+                    ),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  )
+                else
+                  ..._participants.map((p) {
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: scheme.surface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: scheme.outlineVariant),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      p.volunteerName,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: scheme.onSurface,
+                                      ),
+                                    ),
+                                    if (p.volunteerUsername != null &&
+                                        p.volunteerUsername!.isNotEmpty)
+                                      Text(
+                                        '@${p.volunteerUsername}',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(
+                                CupertinoIcons.star_fill,
+                                size: 13,
+                                color: BvColors.orange,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                p.totalReviews > 0
+                                    ? '${p.averageScore.toStringAsFixed(1)} (${p.totalReviews})'
+                                    : settings.t('Unrated', 'Sin calif.'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: scheme.onSurface,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (p.reviews.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            ...p.reviews.take(2).map(
+                                  (rev) => Text(
+                                    '• ${rev.displayAuthor}: ${rev.score}/5'
+                                    '${rev.feedback != null ? ' — ${rev.feedback}' : ''}',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                          ],
+                          if (_canRateParticipants) ...[
+                            const SizedBox(height: 6),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                onPressed: () => _openRateVolunteerDialog(p),
+                                child: Text(
+                                  settings.t(
+                                    'Rate Volunteer',
+                                    'Calificar participante',
+                                  ),
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:block_voluntariado/core/theme.dart';
 import 'package:block_voluntariado/core/ui_components.dart';
 import 'package:block_voluntariado/feature/certificates/domain/digital_certificate.dart';
 import 'package:block_voluntariado/feature/certificates/infrastructure/certificate_api.dart';
+import 'package:block_voluntariado/feature/certificates/infrastructure/evaluacion_api.dart';
 import 'package:block_voluntariado/feature/certificates/presentation/qr_scanner_page.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -461,25 +462,59 @@ class _CertificatesPageState extends State<CertificatesPage> {
                                   ),
                                 ),
                                 const SizedBox(height: 8),
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: CupertinoButton(
-                                    padding: EdgeInsets.zero,
-                                    minSize: 28,
-                                    onPressed: () =>
-                                        _showQrModal(context, cert, settings),
-                                    child: Text(
-                                      settings.t(
-                                        'View Diploma & QR',
-                                        'Ver Diploma y QR',
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    CupertinoButton(
+                                      padding: EdgeInsets.zero,
+                                      minSize: 28,
+                                      onPressed: () => _showRateNgoDialog(
+                                        context,
+                                        cert,
+                                        settings,
                                       ),
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w500,
-                                        color: scheme.primary,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            CupertinoIcons.star_fill,
+                                            size: 14,
+                                            color: BvColors.orange,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            settings.t(
+                                              'Rate NGO',
+                                              'Evaluar ONG',
+                                            ),
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w500,
+                                              color: BvColors.orange,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                  ),
+                                    CupertinoButton(
+                                      padding: EdgeInsets.zero,
+                                      minSize: 28,
+                                      onPressed: () =>
+                                          _showQrModal(context, cert, settings),
+                                      child: Text(
+                                        settings.t(
+                                          'View Diploma & QR',
+                                          'Ver Diploma y QR',
+                                        ),
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500,
+                                          color: scheme.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -493,6 +528,130 @@ class _CertificatesPageState extends State<CertificatesPage> {
           ),
         );
       },
+    );
+  }
+
+  Future<void> _showRateNgoDialog(
+    BuildContext context,
+    DigitalCertificate cert,
+    AppSettings settings,
+  ) async {
+    int selectedScore = 5;
+    final feedbackController = TextEditingController();
+    bool isSubmitting = false;
+    String? errorText;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(
+            settings.t('Rate Organization', 'Calificar a la ONG'),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  cert.organizationName,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(5, (index) {
+                    final star = index + 1;
+                    return IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 36),
+                      icon: Icon(
+                        star <= selectedScore
+                            ? CupertinoIcons.star_fill
+                            : CupertinoIcons.star,
+                        color: BvColors.orange,
+                        size: 26,
+                      ),
+                      onPressed: isSubmitting
+                          ? null
+                          : () => setDialogState(() => selectedScore = star),
+                    );
+                  }),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: feedbackController,
+                  maxLines: 3,
+                  enabled: !isSubmitting,
+                  decoration: InputDecoration(
+                    labelText: settings.t(
+                      'Comment (optional)',
+                      'Comentario (opcional)',
+                    ),
+                  ),
+                ),
+                if (errorText != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    errorText!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.of(ctx).pop(),
+              child: Text(settings.t('Cancel', 'Cancelar')),
+            ),
+            FilledButton(
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      setDialogState(() {
+                        isSubmitting = true;
+                        errorText = null;
+                      });
+                      try {
+                        await getIt<EvaluacionApi>().reviewOrganization(
+                          organizationId:
+                              cert.organizationId ?? cert.convocatoriaId,
+                          score: selectedScore,
+                          feedback: feedbackController.text,
+                        );
+                        if (!ctx.mounted) return;
+                        Navigator.of(ctx).pop();
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              settings.t(
+                                'Rating submitted successfully.',
+                                'Calificación enviada correctamente.',
+                              ),
+                            ),
+                          ),
+                        );
+                      } catch (e) {
+                        setDialogState(() {
+                          isSubmitting = false;
+                          errorText =
+                              e.toString().replaceFirst('Exception: ', '');
+                        });
+                      }
+                    },
+              child: Text(settings.t('Submit', 'Enviar')),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

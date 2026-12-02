@@ -8,11 +8,14 @@ import 'package:block_voluntariado/feature/applications/infrastructure/applicati
 import 'package:block_voluntariado/feature/auth/infrastructure/auth_api.dart';
 import 'package:block_voluntariado/feature/certificates/domain/digital_certificate.dart';
 import 'package:block_voluntariado/feature/certificates/infrastructure/certificate_api.dart';
+import 'package:block_voluntariado/feature/certificates/infrastructure/evaluacion_api.dart';
 import 'package:block_voluntariado/feature/discovery/domain/volunteering.dart';
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_api.dart';
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_dao.dart';
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_repository_impl.dart';
+import 'package:block_voluntariado/feature/notifications/infrastructure/notification_api.dart';
 import 'package:block_voluntariado/feature/profile/domain/organization_profile.dart';
+import 'package:block_voluntariado/feature/profile/domain/volunteer_profile.dart';
 import 'package:block_voluntariado/feature/profile/infrastructure/profile_api.dart';
 import 'package:block_voluntariado/feature/volunteering/infrastructure/organization_activity_api.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -607,6 +610,207 @@ void main() {
       );
       expect(updated.organizationName, equals('TECHO Peru'));
       expect(sessionManager.current?.fullName, equals('TECHO Peru'));
+    });
+
+    test('parses DigitalCertificate organizationId and updates student DNI/preferences', () async {
+      final cert = DigitalCertificate.fromJson({
+        'id': 9,
+        'volunteerId': 3,
+        'convocatoriaId': 7,
+        'organizationId': 42,
+        'verificationHash': 'abc-hash',
+        'integrityVerified': true,
+        'accreditedHours': 6,
+        'issuedAt': '2026-11-25',
+        'convocatoriaTitle': 'Reforestacion Surco',
+        'organizationName': 'Verde ONG',
+      });
+      expect(cert.organizationId, equals(42));
+
+      final sessionManager = SessionManager();
+      await sessionManager.save(
+        const UserSession(
+          token: 'jwt-vol',
+          userId: 5,
+          volunteerId: 3,
+          email: 'vol@upc.edu.pe',
+          fullName: 'Ana Perez',
+          role: 'ROLE_VOLUNTEER',
+        ),
+      );
+      final client = MockClient((request) async {
+        final body = request.body.isNotEmpty
+            ? jsonDecode(request.body) as Map<String, dynamic>
+            : <String, dynamic>{};
+        if (request.method == 'PUT' &&
+            request.url.path.endsWith('/v1/volunteers/3/profile')) {
+          expect(body['dniDocument'], equals('76543210'));
+          expect(body['studentCode'], equals('U20249999'));
+          return http.Response(
+            jsonEncode({
+              'id': 3,
+              'userId': 5,
+              'firstName': 'Ana',
+              'lastName': 'Perez',
+              'dniDocument': '76543210',
+              'universityName': 'UPC',
+              'studentCode': 'U20249999',
+              'phoneNumber': '999777666',
+              'accumulatedHours': 6,
+              'preferences': {
+                'causes': ['Educación'],
+                'availability': 'Fines de semana',
+                'preferredModality': 'Presencial',
+              },
+            }),
+            200,
+          );
+        }
+        if (request.method == 'PUT' &&
+            request.url.path.endsWith('/v1/volunteers/3/preferences')) {
+          expect(body['causes'], equals(['Medio Ambiente', 'Educación']));
+          expect(body['availability'], equals('Fines de semana'));
+          expect(body['preferredModality'], equals('Híbrido'));
+          return http.Response(
+            jsonEncode({
+              'id': 3,
+              'userId': 5,
+              'firstName': 'Ana',
+              'lastName': 'Perez',
+              'dniDocument': '76543210',
+              'universityName': 'UPC',
+              'studentCode': 'U20249999',
+              'phoneNumber': '999777666',
+              'accumulatedHours': 6,
+              'preferences': {
+                'causes': ['Medio Ambiente', 'Educación'],
+                'availability': 'Fines de semana',
+                'preferredModality': 'Híbrido',
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final profileApi = ProfileApi(
+        sessionManager: sessionManager,
+        appDatabase: AppDatabase(),
+        client: client,
+      );
+      final updatedProfile = await profileApi.updateProfile(
+        const VolunteerProfile(
+          id: 3,
+          userId: 5,
+          firstName: 'Ana',
+          lastName: 'Perez',
+          dniDocument: '76543210',
+          universityName: 'UPC',
+          studentCode: 'U20249999',
+          phoneNumber: '999777666',
+          accumulatedHours: 6,
+          causes: ['Educación'],
+          availability: 'Fines de semana',
+          preferredModality: 'Presencial',
+        ),
+      );
+      expect(updatedProfile.dniDocument, equals('76543210'));
+
+      final updatedPrefs = await profileApi.updatePreferences(
+        volunteerId: 3,
+        causes: const ['Medio Ambiente', 'Educación'],
+        availability: 'Fines de semana',
+        preferredModality: 'Híbrido',
+      );
+      expect(updatedPrefs.causes, equals(['Medio Ambiente', 'Educación']));
+      expect(updatedPrefs.preferredModality, equals('Híbrido'));
+    });
+
+    test('fetches evaluations, participant ratings, and notifications', () async {
+      final sessionManager = SessionManager();
+      await sessionManager.save(
+        const UserSession(
+          token: 'jwt-ong',
+          userId: 12,
+          volunteerId: null,
+          email: 'ong@lima.org',
+          fullName: 'EcoLima ONG',
+          role: 'ROLE_ORGANIZATION',
+        ),
+      );
+      final client = MockClient((request) async {
+        if (request.method == 'GET' &&
+            request.url.path.endsWith('/v1/evaluaciones/target/12')) {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 1,
+                'evaluadorId': 3,
+                'evaluadoId': 12,
+                'tipoEvaluador': 'VOLUNTARIO',
+                'score': 5,
+                'feedback': 'Excelente experiencia',
+                'fecha': '2026-11-28T10:00:00',
+                'evaluadorName': 'Ana Perez',
+                'evaluadorUsername': 'anaperez@upc.edu.pe',
+              },
+            ]),
+            200,
+          );
+        }
+        if (request.method == 'GET' &&
+            request.url.path.endsWith('/v1/evaluaciones/convocatoria/7/participantes')) {
+          return http.Response(
+            jsonEncode([
+              {
+                'volunteerId': 3,
+                'volunteerName': 'Ana Perez',
+                'volunteerUsername': 'anaperez@upc.edu.pe',
+                'averageScore': 5.0,
+                'totalReviews': 1,
+                'reviews': [],
+              },
+            ]),
+            200,
+          );
+        }
+        if (request.method == 'GET' &&
+            request.url.path.endsWith('/v1/usuarios/12/notificaciones')) {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 50,
+                'userId': 12,
+                'title': 'Nueva postulación recibida',
+                'message': 'Ana Perez se postuló a Limpieza Costera.',
+                'type': 'POSTULACION',
+                'isRead': false,
+                'sentAt': '2026-12-01T18:30:00',
+              },
+            ]),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final evaluacionApi =
+          EvaluacionApi(sessionManager: sessionManager, client: client);
+      final reviews = await evaluacionApi.getReviewsByTarget(12);
+      expect(reviews.length, equals(1));
+      expect(reviews.first.evaluadorUsername, equals('anaperez@upc.edu.pe'));
+
+      final participants =
+          await evaluacionApi.getParticipantRatingsByConvocatoria(7);
+      expect(participants.length, equals(1));
+      expect(participants.first.volunteerUsername, equals('anaperez@upc.edu.pe'));
+
+      final notificationApi =
+          NotificationApi(sessionManager: sessionManager, client: client);
+      final notifs = await notificationApi.getUserNotifications(12);
+      expect(notifs.length, equals(1));
+      expect(notifs.first.isRead, isFalse);
     });
   });
 }

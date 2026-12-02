@@ -2,6 +2,7 @@ class DigitalCertificate {
   final int id;
   final int volunteerId;
   final int convocatoriaId;
+  final int? organizationId;
   final String verificationHash;
   final String? issuerSignature;
   final bool integrityVerified;
@@ -23,6 +24,7 @@ class DigitalCertificate {
     required this.id,
     required this.volunteerId,
     required this.convocatoriaId,
+    this.organizationId,
     required this.verificationHash,
     this.issuerSignature,
     required this.integrityVerified,
@@ -55,6 +57,7 @@ class DigitalCertificate {
       id: (json['id'] as num?)?.toInt() ?? 0,
       volunteerId: (json['volunteerId'] as num?)?.toInt() ?? 0,
       convocatoriaId: convocatoriaId,
+      organizationId: (json['organizationId'] as num?)?.toInt(),
       verificationHash: hash,
       issuerSignature: json['issuerSignature']?.toString(),
       integrityVerified: verifiedFlag && hash.isNotEmpty,

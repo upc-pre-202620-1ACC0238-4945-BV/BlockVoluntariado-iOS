@@ -78,6 +78,8 @@ class ProfileApi {
           body: jsonEncode({
             'firstName': profile.firstName,
             'lastName': profile.lastName,
+            if (profile.dniDocument.trim().isNotEmpty)
+              'dniDocument': profile.dniDocument.trim(),
             'universityName':
                 profile.universityName.trim().isEmpty ? 'UPC' : profile.universityName,
             'studentCode': profile.studentCode.trim().isEmpty
@@ -99,6 +101,63 @@ class ProfileApi {
     );
     await _saveCache(updated);
     return updated;
+  }
+
+  Future<VolunteerProfile> updatePreferences({
+    required int volunteerId,
+    required List<String> causes,
+    required String availability,
+    required String preferredModality,
+  }) async {
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/v1/volunteers/$volunteerId/preferences',
+    );
+    final response = await client
+        .put(
+          uri,
+          headers: _headers(),
+          body: jsonEncode({
+            'causes': causes,
+            'availability': availability,
+            'preferredModality': preferredModality,
+          }),
+        )
+        .timeout(const Duration(seconds: 25));
+
+    if (response.statusCode != HttpStatus.ok) {
+      throw Exception(
+        'Failed to update preferences (${response.statusCode})',
+      );
+    }
+
+    final updated = VolunteerProfile.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+    await _saveCache(updated);
+    return updated;
+  }
+
+  Future<OrganizationProfile?> getOrganizationProfileByUserId(
+    int userId,
+  ) async {
+    final uri =
+        Uri.parse('${ApiConfig.baseUrl}/v1/organizations/$userId/profile');
+    final response = await client
+        .get(uri, headers: _headers())
+        .timeout(const Duration(seconds: 25));
+
+    if (response.statusCode == HttpStatus.notFound) {
+      return null;
+    }
+    if (response.statusCode != HttpStatus.ok) {
+      throw Exception(
+        'Failed to load organization profile (${response.statusCode})',
+      );
+    }
+
+    return OrganizationProfile.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
   }
 
   Future<OrganizationProfile> getMyOrganizationProfile() async {
