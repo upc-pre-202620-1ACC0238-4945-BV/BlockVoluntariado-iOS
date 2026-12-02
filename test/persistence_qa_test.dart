@@ -1,14 +1,19 @@
 import 'dart:convert';
 
 import 'package:block_voluntariado/core/app_database.dart';
+import 'package:block_voluntariado/core/peru_districts.dart';
+import 'package:block_voluntariado/core/schedule_utils.dart';
 import 'package:block_voluntariado/core/session_manager.dart';
 import 'package:block_voluntariado/feature/applications/infrastructure/application_api.dart';
 import 'package:block_voluntariado/feature/auth/infrastructure/auth_api.dart';
+import 'package:block_voluntariado/feature/certificates/domain/digital_certificate.dart';
 import 'package:block_voluntariado/feature/certificates/infrastructure/certificate_api.dart';
 import 'package:block_voluntariado/feature/discovery/domain/volunteering.dart';
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_api.dart';
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_dao.dart';
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_repository_impl.dart';
+import 'package:block_voluntariado/feature/profile/domain/organization_profile.dart';
+import 'package:block_voluntariado/feature/profile/infrastructure/profile_api.dart';
 import 'package:block_voluntariado/feature/volunteering/infrastructure/organization_activity_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -517,6 +522,91 @@ void main() {
         accreditedHours: 4,
       );
       expect(cert.verificationHash, equals('hash-org-91'));
+    });
+
+    test('calculates real schedule hours, maps enriched certificate & NGO profile',
+        () async {
+      expect(
+        calculateScheduleHours(
+          startDate: '2026-12-10',
+          endDate: '2026-12-12',
+          startTime: '09:00',
+          endTime: '13:00',
+        ),
+        equals(12),
+      );
+      expect(kPeruDistricts.contains('Miraflores'), isTrue);
+      expect(kPeruDistricts.contains('Arequipa'), isTrue);
+
+      final cert = DigitalCertificate.fromJson({
+        'id': 20,
+        'volunteerId': 7,
+        'convocatoriaId': 33,
+        'verificationHash': 'abc123',
+        'accreditedHours': 12,
+        'convocatoriaTitle': 'Limpieza Costera',
+        'organizationName': 'EcoLima ONG',
+        'volunteerName': 'Ana Perez',
+        'district': 'Chorrillos',
+      });
+      expect(cert.convocatoriaTitle, equals('Limpieza Costera'));
+      expect(cert.organizationName, equals('EcoLima ONG'));
+      expect(cert.volunteerName, equals('Ana Perez'));
+
+      final sessionManager = SessionManager();
+      await sessionManager.save(
+        const UserSession(
+          token: 'jwt-ong',
+          userId: 2,
+          volunteerId: null,
+          email: 'ong@techo.org',
+          fullName: 'TECHO',
+          role: 'ROLE_ORGANIZATION',
+        ),
+      );
+      final client = MockClient((request) async {
+        if (request.method == 'PUT' &&
+            request.url.path.endsWith('/v1/organizations/me')) {
+          return http.Response(
+            jsonEncode({
+              'id': 1,
+              'userId': 2,
+              'email': 'ong@techo.org',
+              'organizationName': 'TECHO Peru',
+              'ruc': '20555555551',
+              'phoneNumber': '999888777',
+              'district': 'Miraflores',
+              'address': 'Av. Pardo 100',
+              'description': 'Vivienda social',
+              'website': 'https://techo.org',
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final profileApi = ProfileApi(
+        sessionManager: sessionManager,
+        appDatabase: AppDatabase(),
+        client: client,
+      );
+      final updated = await profileApi.updateMyOrganizationProfile(
+        const OrganizationProfile(
+          id: 1,
+          userId: 2,
+          email: 'ong@techo.org',
+          organizationName: 'TECHO Peru',
+          ruc: '20555555551',
+          phoneNumber: '999888777',
+          district: 'Miraflores',
+          address: 'Av. Pardo 100',
+          description: 'Vivienda social',
+          website: 'https://techo.org',
+        ),
+      );
+      expect(updated.organizationName, equals('TECHO Peru'));
+      expect(sessionManager.current?.fullName, equals('TECHO Peru'));
     });
   });
 }

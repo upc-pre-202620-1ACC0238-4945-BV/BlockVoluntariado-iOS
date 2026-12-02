@@ -10,6 +10,8 @@ class AttendanceEntry {
   final int actividadId;
   final int postulacionId;
   final int volunteerId;
+  final String? volunteerName;
+  final String? volunteerUsername;
   final bool isPresent;
   final int certifiedHours;
   final String? supervisorNotes;
@@ -19,10 +21,20 @@ class AttendanceEntry {
     required this.actividadId,
     required this.postulacionId,
     required this.volunteerId,
+    this.volunteerName,
+    this.volunteerUsername,
     required this.isPresent,
     required this.certifiedHours,
     this.supervisorNotes,
   });
+
+  String get displayVolunteerTitle {
+    final name = volunteerName?.trim() ?? '';
+    if (name.isNotEmpty) return name;
+    final username = volunteerUsername?.trim() ?? '';
+    if (username.isNotEmpty) return username;
+    return 'Voluntario #$volunteerId';
+  }
 
   AttendanceEntry copyWith({
     bool? isPresent,
@@ -34,6 +46,8 @@ class AttendanceEntry {
       actividadId: actividadId,
       postulacionId: postulacionId,
       volunteerId: volunteerId,
+      volunteerName: volunteerName,
+      volunteerUsername: volunteerUsername,
       isPresent: isPresent ?? this.isPresent,
       certifiedHours: certifiedHours ?? this.certifiedHours,
       supervisorNotes: supervisorNotes ?? this.supervisorNotes,
@@ -41,11 +55,16 @@ class AttendanceEntry {
   }
 
   factory AttendanceEntry.fromJson(Map<String, dynamic> json) {
+    final rawName = json['volunteerName']?.toString().trim();
+    final rawUser = json['volunteerUsername']?.toString().trim();
     return AttendanceEntry(
       id: (json['id'] as num?)?.toInt() ?? 0,
       actividadId: (json['actividadId'] as num?)?.toInt() ?? 0,
       postulacionId: (json['postulacionId'] as num?)?.toInt() ?? 0,
       volunteerId: (json['volunteerId'] as num?)?.toInt() ?? 0,
+      volunteerName: (rawName != null && rawName.isNotEmpty) ? rawName : null,
+      volunteerUsername:
+          (rawUser != null && rawUser.isNotEmpty) ? rawUser : null,
       isPresent: json['isPresent'] as bool? ?? false,
       certifiedHours: (json['certifiedHours'] as num?)?.toInt() ?? 0,
       supervisorNotes: json['supervisorNotes']?.toString(),

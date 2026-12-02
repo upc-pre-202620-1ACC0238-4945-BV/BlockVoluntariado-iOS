@@ -139,18 +139,90 @@ class _CertificatesPageState extends State<CertificatesPage> {
   void _showQrModal(BuildContext context, DigitalCertificate cert, AppSettings settings) {
     final scheme = Theme.of(context).colorScheme;
     final qrPayload = QrPayloadParser.buildCertificatePayload(cert.verificationHash);
+    final locationParts = [
+      if (cert.district != null && cert.district!.isNotEmpty) cert.district!,
+      if (cert.addressLine != null && cert.addressLine!.isNotEmpty) cert.addressLine!,
+    ];
+    final dateRange = [
+      if (cert.startDate != null && cert.startDate!.isNotEmpty) cert.startDate!,
+      if (cert.endDate != null &&
+          cert.endDate!.isNotEmpty &&
+          cert.endDate != cert.startDate)
+        cert.endDate!,
+    ].join(' - ');
+    final timeRange = [
+      if (cert.startTime != null && cert.startTime!.isNotEmpty) cert.startTime!,
+      if (cert.endTime != null && cert.endTime!.isNotEmpty) cert.endTime!,
+    ].join(' - ');
+    final scheduleParts = [
+      if (dateRange.isNotEmpty) dateRange,
+      if (timeRange.isNotEmpty) timeRange,
+    ];
 
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(
-          cert.convocatoriaTitle,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+          settings.t('Official Volunteering Diploma', 'Diploma Oficial de Voluntariado'),
+          style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600),
         ),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Text(
+                cert.convocatoriaTitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.primary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              if (cert.volunteerName != null) ...[
+                Text(
+                  '${settings.t('Awarded to', 'Otorgado a')}: ${cert.volunteerName}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+              ],
+              Text(
+                '${settings.t('Organization', 'Organización')}: ${cert.organizationName}',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+              ),
+              if (locationParts.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  '${settings.t('Location', 'Lugar')}: ${locationParts.join(' · ')}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                ),
+              ],
+              if (scheduleParts.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  '${settings.t('Schedule', 'Jornada')}: ${scheduleParts.join(' · ')}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                ),
+              ],
+              const SizedBox(height: 6),
+              Text(
+                '${cert.accreditedHours} ${settings.t('accredited hours', 'horas acreditadas')} · ${settings.t('Issued', 'Emisión')}: ${cert.issuedAt}',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
@@ -398,8 +470,8 @@ class _CertificatesPageState extends State<CertificatesPage> {
                                         _showQrModal(context, cert, settings),
                                     child: Text(
                                       settings.t(
-                                        'View QR & SHA-256 Hash',
-                                        'Ver QR y Hash SHA-256',
+                                        'View Diploma & QR',
+                                        'Ver Diploma y QR',
                                       ),
                                       style: TextStyle(
                                         fontSize: 13,

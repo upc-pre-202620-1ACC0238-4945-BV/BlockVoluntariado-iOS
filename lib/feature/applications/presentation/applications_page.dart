@@ -102,7 +102,7 @@ class _ApplicationsPageState extends State<ApplicationsPage> {
             certifiedHours: existingEntry?.certifiedHours != null &&
                     existingEntry!.certifiedHours > 0
                 ? existingEntry.certifiedHours
-                : 4,
+                : 0,
             supervisorNotes: existingEntry?.supervisorNotes ??
                 'Student self check-in',
           ),
