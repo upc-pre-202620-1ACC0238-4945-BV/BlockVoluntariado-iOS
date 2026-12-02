@@ -6,6 +6,7 @@ import 'package:block_voluntariado/core/app_database.dart';
 import 'package:block_voluntariado/core/session_manager.dart';
 import 'package:block_voluntariado/feature/profile/domain/organization_profile.dart';
 import 'package:block_voluntariado/feature/profile/domain/volunteer_profile.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
 
@@ -215,18 +216,26 @@ class ProfileApi {
   }
 
   Future<void> _saveCache(VolunteerProfile profile) async {
-    final db = await appDatabase.database;
-    await db.insert(
-      'volunteer_profile',
-      profile.toDbMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    try {
+      final db = await appDatabase.database;
+      await db.insert(
+        'volunteer_profile',
+        profile.toDbMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } on MissingPluginException {
+      // sqflite is unavailable in headless unit tests.
+    }
   }
 
   Future<VolunteerProfile?> _getCache() async {
-    final db = await appDatabase.database;
-    final rows = await db.query('volunteer_profile', limit: 1);
-    if (rows.isEmpty) return null;
-    return VolunteerProfile.fromDbMap(rows.first);
+    try {
+      final db = await appDatabase.database;
+      final rows = await db.query('volunteer_profile', limit: 1);
+      if (rows.isEmpty) return null;
+      return VolunteerProfile.fromDbMap(rows.first);
+    } on MissingPluginException {
+      return null;
+    }
   }
 }
