@@ -43,6 +43,51 @@ jobs:
       - name: Run Flutter tests
         run: flutter test
 
+      - name: Configure Gradle Maven Central mirror for CI
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat <<'EOF' > ~/.gradle/init.d/maven-mirror.gradle
+          def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement {
+                  repositories {
+                      maven { url = uri(mirrorUrl) }
+                      google()
+                      gradlePluginPortal()
+                      mavenCentral()
+                  }
+              }
+          }
+
+          gradle.settingsEvaluated { settings ->
+              def mode = settings.dependencyResolutionManagement.repositoriesMode.get().toString()
+              if (mode == "FAIL_ON_PROJECT_REPOS" || mode == "PREFER_SETTINGS") {
+                  def repos = settings.dependencyResolutionManagement.repositories
+                  def mirror = repos.maven { url = uri(mirrorUrl) }
+                  repos.remove(mirror)
+                  repos.add(0, mirror)
+              } else {
+                  settings.gradle.allprojects { proj ->
+                      proj.repositories {
+                          maven { url = uri(mirrorUrl) }
+                      }
+                  }
+              }
+          }
+
+          gradle.allprojects { proj ->
+              proj.buildscript {
+                  repositories {
+                      maven { url = uri(mirrorUrl) }
+                      google()
+                      gradlePluginPortal()
+                      mavenCentral()
+                  }
+              }
+          }
+          EOF
+
       - name: Build release APK
         run: flutter build apk --release --dart-define=API_BASE_URL="${{ inputs.api_base_url }}"
 
