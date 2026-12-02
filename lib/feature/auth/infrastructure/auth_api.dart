@@ -200,7 +200,6 @@ class AuthApi {
       await db.transaction((txn) async {
         await txn.delete('applications');
         await txn.delete('volunteer_profile');
-        await txn.delete('favorites');
       });
     }
   }

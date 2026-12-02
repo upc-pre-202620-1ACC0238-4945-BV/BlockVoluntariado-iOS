@@ -10,7 +10,7 @@ class AppDatabase {
     final path = join(await getDatabasesPath(), 'block_voluntariado.db');
     return openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE convocatorias (
@@ -35,6 +35,13 @@ class AppDatabase {
         await db.execute('''
           CREATE TABLE favorites (
             id INTEGER PRIMARY KEY
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE user_favorites (
+            user_id INTEGER NOT NULL,
+            convocatoria_id INTEGER NOT NULL,
+            PRIMARY KEY (user_id, convocatoria_id)
           )
         ''');
         await db.execute('''
@@ -64,6 +71,17 @@ class AppDatabase {
             applied_at TEXT NOT NULL
           )
         ''');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 3) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS user_favorites (
+              user_id INTEGER NOT NULL,
+              convocatoria_id INTEGER NOT NULL,
+              PRIMARY KEY (user_id, convocatoria_id)
+            )
+          ''');
+        }
       },
     );
   }

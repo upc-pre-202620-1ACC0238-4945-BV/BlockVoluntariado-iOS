@@ -37,7 +37,10 @@ void setupDependencies() {
   );
 
   getIt.registerLazySingleton<VolunteeringDao>(
-    () => VolunteeringDao(appDatabase: getIt<AppDatabase>()),
+    () => VolunteeringDao(
+      appDatabase: getIt<AppDatabase>(),
+      sessionManager: getIt<SessionManager>(),
+    ),
   );
   getIt.registerLazySingleton<VolunteeringApi>(
     () => VolunteeringApi(sessionManager: getIt<SessionManager>()),
