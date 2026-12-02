@@ -1,4 +1,6 @@
 import 'package:block_voluntariado/core/app_settings.dart';
+import 'package:block_voluntariado/core/peru_districts.dart';
+import 'package:block_voluntariado/core/schedule_utils.dart';
 import 'package:block_voluntariado/core/service_locator.dart';
 import 'package:block_voluntariado/core/theme.dart';
 import 'package:block_voluntariado/core/ui_components.dart';
@@ -106,7 +108,8 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
   Future<void> _openEditDialog(AppSettings settings) async {
     final titleCtrl = TextEditingController(text: _project.titulo);
     final descCtrl = TextEditingController(text: _project.descripcion);
-    final districtCtrl = TextEditingController(text: _project.distrito);
+    String selectedDistrict =
+        _project.distrito.trim().isNotEmpty ? _project.distrito.trim() : 'Miraflores';
     final addressCtrl = TextEditingController(text: _project.ubicacion);
     final vacanciesCtrl = TextEditingController(text: _project.totalVacantes);
     final startDateCtrl = TextEditingController(
@@ -126,6 +129,7 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
       text: _project.horaFin.isNotEmpty ? _project.horaFin : '13:00',
     );
     String cause = _project.causaType;
+    String? dialogError;
 
     await showDialog<void>(
       context: context,
@@ -179,11 +183,15 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                TextField(
-                  controller: districtCtrl,
-                  decoration: InputDecoration(
-                    labelText: settings.t('District', 'Distrito'),
+                PeruDistrictPickerField(
+                  value: selectedDistrict,
+                  label: settings.t('District (Peru)', 'Distrito (Perú)'),
+                  searchPlaceholder: settings.t(
+                    'Search Peru district...',
+                    'Buscar distrito del Perú...',
                   ),
+                  onChanged: (val) =>
+                      setDialogState(() => selectedDistrict = val),
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -240,6 +248,16 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
                     ),
                   ],
                 ),
+                if (dialogError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    dialogError!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -250,6 +268,30 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
             ),
             FilledButton(
               onPressed: () async {
+                final sDate = startDateCtrl.text.trim();
+                final eDate = endDateCtrl.text.trim().isEmpty
+                    ? sDate
+                    : endDateCtrl.text.trim();
+                final sTime = startTimeCtrl.text.trim();
+                final eTime = endTimeCtrl.text.trim();
+                if (eDate.compareTo(sDate) < 0) {
+                  setDialogState(() {
+                    dialogError = settings.t(
+                      'End date cannot precede start date.',
+                      'La fecha de fin no puede ser anterior a la de inicio.',
+                    );
+                  });
+                  return;
+                }
+                if (eDate == sDate && eTime.compareTo(sTime) <= 0) {
+                  setDialogState(() {
+                    dialogError = settings.t(
+                      'End time must be after start time.',
+                      'La hora de fin debe ser posterior a la de inicio.',
+                    );
+                  });
+                  return;
+                }
                 final vacancies = int.tryParse(vacanciesCtrl.text.trim()) ?? 10;
                 Navigator.of(ctx).pop();
                 await _runAction(() async {
@@ -260,12 +302,12 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
                     description: descCtrl.text.trim(),
                     causeType: cause,
                     totalVacancies: vacancies < 1 ? 1 : vacancies,
-                    startDate: startDateCtrl.text.trim(),
-                    endDate: endDateCtrl.text.trim(),
-                    startTime: startTimeCtrl.text.trim(),
-                    endTime: endTimeCtrl.text.trim(),
+                    startDate: sDate,
+                    endDate: eDate,
+                    startTime: sTime,
+                    endTime: eTime,
                     addressLine: addressCtrl.text.trim(),
-                    district: districtCtrl.text.trim(),
+                    district: selectedDistrict,
                     latitude: _project.latitude,
                     longitude: _project.longitude,
                   );
@@ -527,6 +569,24 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
                                   app.status.toUpperCase() == 'PENDIENTE';
                               final isAccepted =
                                   app.status.toUpperCase() == 'ACEPTADA';
+                              final scheduleHours = calculateScheduleHours(
+                                startDate: _project.fecha,
+                                endDate: _project.endDate,
+                                startTime: _project.horaInicio,
+                                endTime: _project.horaFin,
+                              );
+                              final attendanceEntry = _activity?.asistencias
+                                  .where((a) => a.volunteerId == app.volunteerId)
+                                  .firstOrNull;
+                              final isActivityCompleted =
+                                  _activity?.status.toUpperCase() == 'COMPLETADA';
+                              final isPresent =
+                                  attendanceEntry?.isPresent ?? false;
+                              final certHours = (attendanceEntry?.certifiedHours ?? 0) > 0
+                                  ? attendanceEntry!.certifiedHours
+                                  : scheduleHours;
+                              final canIssue = isActivityCompleted && isPresent;
+
                               return Padding(
                                 padding: const EdgeInsets.all(14),
                                 child: Column(
@@ -535,15 +595,26 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
                                     Row(
                                       children: [
                                         Expanded(
-                                          child: Text(
-                                            settings.t(
-                                              'Volunteer #${app.volunteerId}',
-                                              'Voluntario #${app.volunteerId}',
-                                            ),
-                                            style: const TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w600,
-                                            ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                app.displayVolunteerTitle,
+                                                style: const TextStyle(
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                              if (app.volunteerUsername != null)
+                                                Text(
+                                                  app.volunteerUsername!,
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    color: scheme.primary,
+                                                  ),
+                                                ),
+                                            ],
                                           ),
                                         ),
                                         Text(
@@ -627,38 +698,56 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
                                       ),
                                     ] else if (isAccepted) ...[
                                       const SizedBox(height: 8),
-                                      Align(
-                                        alignment: Alignment.centerRight,
-                                        child: OutlinedButton.icon(
-                                          onPressed: _isMutating
-                                              ? null
-                                              : () => _runAction(
-                                                    () => getIt<
-                                                            CertificateApi>()
-                                                        .issueCertificate(
-                                                      volunteerId:
-                                                          app.volunteerId,
-                                                      convocatoriaId:
-                                                          _project.id,
-                                                      accreditedHours: 4,
+                                      if (canIssue)
+                                        Align(
+                                          alignment: Alignment.centerRight,
+                                          child: OutlinedButton.icon(
+                                            onPressed: _isMutating
+                                                ? null
+                                                : () => _runAction(
+                                                      () => getIt<
+                                                              CertificateApi>()
+                                                          .issueCertificate(
+                                                        volunteerId:
+                                                            app.volunteerId,
+                                                        convocatoriaId:
+                                                            _project.id,
+                                                        accreditedHours:
+                                                            certHours,
+                                                      ),
+                                                      settings.t(
+                                                        'Certificate issued (${certHours}h).',
+                                                        'Certificado emitido (${certHours}h).',
+                                                      ),
                                                     ),
-                                                    settings.t(
-                                                      'Certificate issued.',
-                                                      'Certificado emitido.',
-                                                    ),
-                                                  ),
-                                          icon: const Icon(
-                                            CupertinoIcons.checkmark_seal,
-                                            size: 16,
-                                          ),
-                                          label: Text(
-                                            settings.t(
-                                              'Issue Certificate (4h)',
-                                              'Emitir Certificado (4h)',
+                                            icon: const Icon(
+                                              CupertinoIcons.checkmark_seal,
+                                              size: 16,
+                                            ),
+                                            label: Text(
+                                              settings.t(
+                                                'Issue Certificate (${certHours}h)',
+                                                'Emitir Certificado (${certHours}h)',
+                                              ),
                                             ),
                                           ),
+                                        )
+                                      else
+                                        Text(
+                                          !isActivityCompleted
+                                              ? settings.t(
+                                                  'Certificate available once activity is COMPLETED with attendance.',
+                                                  'Certificado disponible cuando la actividad esté COMPLETADA y con asistencia.',
+                                                )
+                                              : settings.t(
+                                                  'Volunteer must have attendance marked present to issue certificate.',
+                                                  'El voluntario debe tener asistencia marcada como presente.',
+                                                ),
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: scheme.onSurfaceVariant,
+                                          ),
                                         ),
-                                      ),
                                     ],
                                   ],
                                 ),
@@ -792,11 +881,30 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
                                       child: Row(
                                         children: [
                                           Expanded(
-                                            child: Text(
-                                              '${settings.t('Volunteer', 'Voluntario')} #${_attendanceDraft[i].volunteerId} (${_attendanceDraft[i].certifiedHours}h)',
-                                              style: const TextStyle(
-                                                fontSize: 13.5,
-                                              ),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  '${_attendanceDraft[i].displayVolunteerTitle} (${_attendanceDraft[i].certifiedHours}h)',
+                                                  style: const TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
+                                                ),
+                                                if (_attendanceDraft[i]
+                                                        .volunteerUsername !=
+                                                    null)
+                                                  Text(
+                                                    _attendanceDraft[i]
+                                                        .volunteerUsername!,
+                                                    style: TextStyle(
+                                                      fontSize: 11.5,
+                                                      color: scheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                                  ),
+                                              ],
                                             ),
                                           ),
                                           CupertinoSwitch(
@@ -806,6 +914,14 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
                                                     'COMPLETADA'
                                                 ? null
                                                 : (val) {
+                                                    final defaultHours =
+                                                        calculateScheduleHours(
+                                                      startDate: _project.fecha,
+                                                      endDate: _project.endDate,
+                                                      startTime:
+                                                          _project.horaInicio,
+                                                      endTime: _project.horaFin,
+                                                    );
                                                     setState(() {
                                                       _attendanceDraft[i] =
                                                           _attendanceDraft[i]
@@ -816,7 +932,7 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
                                                                             i]
                                                                         .certifiedHours ==
                                                                     0
-                                                            ? 4
+                                                            ? defaultHours
                                                             : _attendanceDraft[
                                                                     i]
                                                                 .certifiedHours,

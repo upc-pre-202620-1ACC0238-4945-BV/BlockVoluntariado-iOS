@@ -1,5 +1,6 @@
 import 'package:block_voluntariado/core/app_settings.dart';
 import 'package:block_voluntariado/core/location_service.dart';
+import 'package:block_voluntariado/core/peru_districts.dart';
 import 'package:block_voluntariado/core/service_locator.dart';
 import 'package:block_voluntariado/core/session_manager.dart';
 import 'package:block_voluntariado/core/theme.dart';
@@ -22,7 +23,7 @@ class _VolunteeringPageState extends State<VolunteeringPage> {
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _addressController = TextEditingController();
-  final _districtController = TextEditingController(text: 'Santiago de Surco');
+  String _district = 'Santiago de Surco';
   final _vacanciesController = TextEditingController(text: '20');
   String _cause = 'Environment';
   DateTime _startDate = DateTime.now().add(const Duration(days: 7));
@@ -40,7 +41,6 @@ class _VolunteeringPageState extends State<VolunteeringPage> {
     _titleController.dispose();
     _descriptionController.dispose();
     _addressController.dispose();
-    _districtController.dispose();
     _vacanciesController.dispose();
     super.dispose();
   }
@@ -157,7 +157,7 @@ class _VolunteeringPageState extends State<VolunteeringPage> {
         startTime: _formatTime(_startTime),
         endTime: _formatTime(_endTime),
         addressLine: _addressController.text.trim(),
-        district: _districtController.text.trim(),
+        district: _district,
         latitude: _lat,
         longitude: _lon,
       );
@@ -306,11 +306,14 @@ class _VolunteeringPageState extends State<VolunteeringPage> {
                     Row(
                       children: [
                         Expanded(
-                          child: TextFormField(
-                            controller: _districtController,
-                            decoration: InputDecoration(
-                              labelText: settings.t('District', 'Distrito'),
+                          child: PeruDistrictPickerField(
+                            value: _district,
+                            label: settings.t('District (Peru)', 'Distrito (Perú)'),
+                            searchPlaceholder: settings.t(
+                              'Search Peru district...',
+                              'Buscar distrito del Perú...',
                             ),
+                            onChanged: (val) => setState(() => _district = val),
                           ),
                         ),
                         const SizedBox(width: 12),

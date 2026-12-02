@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:block_voluntariado/core/api_config.dart';
 import 'package:block_voluntariado/core/app_database.dart';
 import 'package:block_voluntariado/core/session_manager.dart';
+import 'package:block_voluntariado/feature/profile/domain/organization_profile.dart';
 import 'package:block_voluntariado/feature/profile/domain/volunteer_profile.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
@@ -97,6 +98,60 @@ class ProfileApi {
       jsonDecode(response.body) as Map<String, dynamic>,
     );
     await _saveCache(updated);
+    return updated;
+  }
+
+  Future<OrganizationProfile> getMyOrganizationProfile() async {
+    final uri = Uri.parse('${ApiConfig.baseUrl}/v1/organizations/me');
+    final response = await client
+        .get(uri, headers: _headers())
+        .timeout(const Duration(seconds: 25));
+
+    if (response.statusCode != HttpStatus.ok) {
+      throw Exception(
+        'Failed to load organization profile (${response.statusCode})',
+      );
+    }
+
+    return OrganizationProfile.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+  }
+
+  Future<OrganizationProfile> updateMyOrganizationProfile(
+    OrganizationProfile profile,
+  ) async {
+    final uri = Uri.parse('${ApiConfig.baseUrl}/v1/organizations/me');
+    final response = await client
+        .put(
+          uri,
+          headers: _headers(),
+          body: jsonEncode(profile.toUpdateJson()),
+        )
+        .timeout(const Duration(seconds: 25));
+
+    if (response.statusCode != HttpStatus.ok) {
+      throw Exception(
+        'Failed to update organization profile (${response.statusCode})',
+      );
+    }
+
+    final updated = OrganizationProfile.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+    final currentSession = sessionManager.current;
+    if (currentSession != null && updated.organizationName.trim().isNotEmpty) {
+      await sessionManager.save(
+        UserSession(
+          token: currentSession.token,
+          userId: currentSession.userId,
+          volunteerId: currentSession.volunteerId,
+          email: currentSession.email,
+          fullName: updated.organizationName,
+          role: currentSession.role,
+        ),
+      );
+    }
     return updated;
   }
 

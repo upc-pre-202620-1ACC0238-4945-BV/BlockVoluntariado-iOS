@@ -1,8 +1,10 @@
 import 'package:block_voluntariado/core/app_settings.dart';
+import 'package:block_voluntariado/core/peru_districts.dart';
 import 'package:block_voluntariado/core/service_locator.dart';
 import 'package:block_voluntariado/core/session_manager.dart';
 import 'package:block_voluntariado/core/ui_components.dart';
 import 'package:block_voluntariado/feature/auth/infrastructure/auth_api.dart';
+import 'package:block_voluntariado/feature/profile/domain/organization_profile.dart';
 import 'package:block_voluntariado/feature/profile/domain/volunteer_profile.dart';
 import 'package:block_voluntariado/feature/profile/infrastructure/profile_api.dart';
 import 'package:block_voluntariado/onboarding/onboarding_page.dart';
@@ -22,6 +24,7 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _causeAlerts = true;
   String? _errorMessage;
   VolunteerProfile? _profile;
+  OrganizationProfile? _orgProfile;
 
   @override
   void initState() {
@@ -31,7 +34,41 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> _load() async {
     final session = getIt<SessionManager>().current;
-    if (session == null || session.isOrganization || session.volunteerId == null) {
+    if (session == null) {
+      if (!mounted) return;
+      setState(() {
+        _profile = null;
+        _orgProfile = null;
+        _errorMessage = null;
+        _isLoading = false;
+      });
+      return;
+    }
+
+    if (session.isOrganization) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+      try {
+        final org = await getIt<ProfileApi>().getMyOrganizationProfile();
+        if (!mounted) return;
+        setState(() {
+          _orgProfile = org;
+          _profile = null;
+          _isLoading = false;
+        });
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _errorMessage = e.toString().replaceFirst('Exception: ', '');
+          _isLoading = false;
+        });
+      }
+      return;
+    }
+
+    if (session.volunteerId == null) {
       if (!mounted) return;
       setState(() {
         _profile = null;
@@ -143,6 +180,145 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
+  Future<void> _editOrganizationProfile(AppSettings settings) async {
+    final session = getIt<SessionManager>().current;
+    if (session == null) return;
+    final current = _orgProfile;
+
+    final nameCtrl = TextEditingController(
+      text: current?.organizationName.isNotEmpty == true
+          ? current!.organizationName
+          : session.fullName,
+    );
+    final rucCtrl = TextEditingController(text: current?.ruc ?? '');
+    final phoneCtrl = TextEditingController(text: current?.phoneNumber ?? '');
+    String district =
+        current?.district.isNotEmpty == true ? current!.district : 'Lima';
+    final addressCtrl = TextEditingController(text: current?.address ?? '');
+    final websiteCtrl = TextEditingController(text: current?.website ?? '');
+    final descCtrl = TextEditingController(text: current?.description ?? '');
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(
+            settings.t('Edit NGO Profile', 'Editar perfil de ONG'),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: InputDecoration(
+                    labelText: settings.t(
+                      'Organization name',
+                      'Nombre de la organización',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: rucCtrl,
+                  decoration: const InputDecoration(labelText: 'RUC'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: phoneCtrl,
+                  decoration: InputDecoration(
+                    labelText: settings.t('Phone', 'Teléfono'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                PeruDistrictPickerField(
+                  value: district,
+                  label: settings.t('District (Peru)', 'Distrito (Perú)'),
+                  onChanged: (v) => setDialogState(() => district = v),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: addressCtrl,
+                  decoration: InputDecoration(
+                    labelText: settings.t('Address', 'Dirección'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: websiteCtrl,
+                  decoration: InputDecoration(
+                    labelText: settings.t('Website', 'Sitio web'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: descCtrl,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: settings.t('Description', 'Descripción'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(settings.t('Cancel', 'Cancelar')),
+            ),
+            FilledButton(
+              onPressed: () async {
+                if (nameCtrl.text.trim().isEmpty) return;
+                try {
+                  final updated =
+                      await getIt<ProfileApi>().updateMyOrganizationProfile(
+                    OrganizationProfile(
+                      id: current?.id ?? 0,
+                      userId: current?.userId ?? session.userId,
+                      email: current?.email ?? session.email,
+                      organizationName: nameCtrl.text.trim(),
+                      ruc: rucCtrl.text.trim(),
+                      phoneNumber: phoneCtrl.text.trim(),
+                      district: district,
+                      address: addressCtrl.text.trim(),
+                      description: descCtrl.text.trim(),
+                      website: websiteCtrl.text.trim(),
+                    ),
+                  );
+                  if (!ctx.mounted) return;
+                  Navigator.of(ctx).pop();
+                  if (!mounted) return;
+                  setState(() => _orgProfile = updated);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        settings.t(
+                          'Organization profile updated.',
+                          'Perfil de organización actualizado.',
+                        ),
+                      ),
+                    ),
+                  );
+                } catch (e) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      backgroundColor: Theme.of(context).colorScheme.error,
+                      content: Text(
+                        e.toString().replaceFirst('Exception: ', ''),
+                      ),
+                    ),
+                  );
+                }
+              },
+              child: Text(settings.t('Save changes', 'Guardar cambios')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _signOut() async {
     await getIt<AuthApi>().signOut();
     if (!mounted) return;
@@ -170,10 +346,12 @@ class _ProfilePageState extends State<ProfilePage> {
             title: settings.t('Profile', 'Perfil'),
             actions: [
               BvRefreshAction(onRefresh: _load, isLoading: _isLoading),
-              if (!isOrg && profile != null)
+              if (isOrg || profile != null)
                 CupertinoButton(
                   padding: const EdgeInsets.only(right: 14),
-                  onPressed: () => _editProfile(settings),
+                  onPressed: () => isOrg
+                      ? _editOrganizationProfile(settings)
+                      : _editProfile(settings),
                   child: Icon(
                     CupertinoIcons.pencil,
                     size: 19,
@@ -247,7 +425,9 @@ class _ProfilePageState extends State<ProfilePage> {
                           const SizedBox(height: 12),
                           Text(
                             isOrg
-                                ? (session?.fullName ?? 'Organization')
+                                ? (_orgProfile?.organizationName.isNotEmpty == true
+                                    ? _orgProfile!.organizationName
+                                    : (session?.fullName ?? 'Organization'))
                                 : profile!.fullName,
                             textAlign: TextAlign.center,
                             style: TextStyle(
@@ -259,7 +439,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           const SizedBox(height: 4),
                           Text(
                             isOrg
-                                ? '${session?.email ?? ''} · ${settings.t('NGO Account', 'Cuenta ONG')}'
+                                ? '${_orgProfile?.email.isNotEmpty == true ? _orgProfile!.email : (session?.email ?? '')} · ${settings.t('NGO Account', 'Cuenta ONG')}'
                                 : '${profile!.universityName} · ${profile.accumulatedHours} ${settings.t('hours', 'horas')}',
                             textAlign: TextAlign.center,
                             style: TextStyle(
@@ -268,6 +448,57 @@ class _ProfilePageState extends State<ProfilePage> {
                             ),
                           ),
                           const SizedBox(height: 20),
+                          if (isOrg) ...[
+                            BvInsetGroup(
+                              children: [
+                                _KeyValueRow(
+                                  label: 'RUC',
+                                  value: _orgProfile?.ruc.isNotEmpty == true
+                                      ? _orgProfile!.ruc
+                                      : settings.t('Not set', 'Sin registrar'),
+                                ),
+                                _KeyValueRow(
+                                  label: settings.t('Phone', 'Teléfono'),
+                                  value: _orgProfile?.phoneNumber.isNotEmpty == true
+                                      ? _orgProfile!.phoneNumber
+                                      : settings.t('Not set', 'Sin registrar'),
+                                ),
+                                _KeyValueRow(
+                                  label: settings.t('District', 'Distrito'),
+                                  value: _orgProfile?.district.isNotEmpty == true
+                                      ? _orgProfile!.district
+                                      : 'Lima',
+                                ),
+                                _KeyValueRow(
+                                  label: settings.t('Address', 'Dirección'),
+                                  value: _orgProfile?.address.isNotEmpty == true
+                                      ? _orgProfile!.address
+                                      : settings.t('Not set', 'Sin registrar'),
+                                ),
+                                if (_orgProfile?.website.isNotEmpty == true)
+                                  _KeyValueRow(
+                                    label: settings.t('Website', 'Sitio web'),
+                                    value: _orgProfile!.website,
+                                  ),
+                                if (_orgProfile?.description.isNotEmpty == true)
+                                  _KeyValueRow(
+                                    label: settings.t('About', 'Descripción'),
+                                    value: _orgProfile!.description,
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton(
+                              onPressed: () => _editOrganizationProfile(settings),
+                              child: Text(
+                                settings.t(
+                                  'Edit NGO Profile',
+                                  'Editar perfil de ONG',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                          ],
                           if (!isOrg && profile != null) ...[
                             BvInsetGroup(
                               children: [
