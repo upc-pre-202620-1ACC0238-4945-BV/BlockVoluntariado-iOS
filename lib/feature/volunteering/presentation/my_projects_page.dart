@@ -89,6 +89,7 @@ class _MyProjectsPageState extends State<MyProjectsPage> {
           appBar: BvIosHeader(
             title: settings.t('My Projects', 'Mis Proyectos'),
             actions: [
+              const BvNotificationBellAction(),
               BvRefreshAction(onRefresh: _loadProjects, isLoading: _isLoading),
               CupertinoButton(
                 padding: const EdgeInsets.only(right: 12),

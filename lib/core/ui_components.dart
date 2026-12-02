@@ -1,5 +1,7 @@
 import 'package:block_voluntariado/core/app_settings.dart';
 import 'package:block_voluntariado/core/service_locator.dart';
+import 'package:block_voluntariado/feature/notifications/infrastructure/notification_store.dart';
+import 'package:block_voluntariado/feature/notifications/presentation/notifications_page.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -123,6 +125,76 @@ class BvRefreshAction extends StatelessWidget {
   }
 }
 
+/// Monochrome iOS header bell icon with unread badge.
+class BvNotificationBellAction extends StatelessWidget {
+  const BvNotificationBellAction({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!getIt.isRegistered<NotificationStore>()) {
+      return const SizedBox.shrink();
+    }
+    final settings = getIt<AppSettings>();
+    final store = getIt<NotificationStore>();
+    final scheme = Theme.of(context).colorScheme;
+
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final unread = store.unreadCount;
+        return Semantics(
+          label: settings.t('Notifications', 'Notificaciones'),
+          button: true,
+          child: CupertinoButton(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            minSize: 32,
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const NotificationsPage()),
+              );
+            },
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  CupertinoIcons.bell,
+                  size: 18,
+                  color: scheme.primary,
+                ),
+                if (unread > 0)
+                  Positioned(
+                    right: -4,
+                    top: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.error,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      constraints: const BoxConstraints(minWidth: 14),
+                      child: Text(
+                        unread > 99 ? '99+' : '$unread',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onError,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// Monochrome iOS header controls for dark mode and en_US / es_419 switching.
 class BvAppearanceActions extends StatelessWidget {
   const BvAppearanceActions({super.key});
@@ -138,6 +210,7 @@ class BvAppearanceActions extends StatelessWidget {
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            const BvNotificationBellAction(),
             Semantics(
               label: settings.t('Toggle appearance', 'Cambiar apariencia'),
               button: true,

@@ -5,12 +5,15 @@ import 'package:block_voluntariado/core/session_manager.dart';
 import 'package:block_voluntariado/feature/applications/infrastructure/application_api.dart';
 import 'package:block_voluntariado/feature/auth/infrastructure/auth_api.dart';
 import 'package:block_voluntariado/feature/certificates/infrastructure/certificate_api.dart';
+import 'package:block_voluntariado/feature/certificates/infrastructure/evaluacion_api.dart';
 import 'package:block_voluntariado/feature/discovery/application/get_volunteering_use_case.dart';
 import 'package:block_voluntariado/feature/discovery/domain/volunteering_repository.dart';
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_api.dart';
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_dao.dart';
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_repository_impl.dart';
 import 'package:block_voluntariado/feature/discovery/presentation/discovery_view_model.dart';
+import 'package:block_voluntariado/feature/notifications/infrastructure/notification_api.dart';
+import 'package:block_voluntariado/feature/notifications/infrastructure/notification_store.dart';
 import 'package:block_voluntariado/feature/profile/infrastructure/profile_api.dart';
 import 'package:block_voluntariado/feature/volunteering/infrastructure/organization_activity_api.dart';
 import 'package:get_it/get_it.dart';
@@ -65,6 +68,18 @@ void setupDependencies() {
   );
   getIt.registerLazySingleton<CertificateApi>(
     () => CertificateApi(sessionManager: getIt<SessionManager>()),
+  );
+  getIt.registerLazySingleton<EvaluacionApi>(
+    () => EvaluacionApi(sessionManager: getIt<SessionManager>()),
+  );
+  getIt.registerLazySingleton<NotificationApi>(
+    () => NotificationApi(sessionManager: getIt<SessionManager>()),
+  );
+  getIt.registerLazySingleton<NotificationStore>(
+    () => NotificationStore(
+      api: getIt<NotificationApi>(),
+      sessionManager: getIt<SessionManager>(),
+    ),
   );
   getIt.registerLazySingleton<ProfileApi>(
     () => ProfileApi(

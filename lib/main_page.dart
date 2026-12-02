@@ -5,6 +5,7 @@ import 'package:block_voluntariado/feature/applications/presentation/application
 import 'package:block_voluntariado/feature/certificates/presentation/certificates_page.dart';
 import 'package:block_voluntariado/feature/discovery/presentation/discovery_page.dart';
 import 'package:block_voluntariado/feature/discovery/presentation/discovery_view_model.dart';
+import 'package:block_voluntariado/feature/notifications/infrastructure/notification_store.dart';
 import 'package:block_voluntariado/feature/profile/presentation/profile_page.dart';
 import 'package:block_voluntariado/feature/volunteering/presentation/my_projects_page.dart';
 import 'package:block_voluntariado/feature/volunteering/presentation/organization_activities_page.dart';
@@ -30,6 +31,7 @@ class _MainpageState extends State<Mainpage> {
     setupDependencies();
     _discoveryViewModel = getIt<DiscoveryViewModel>();
     _isOrganization = getIt<SessionManager>().current?.isOrganization ?? false;
+    getIt<NotificationStore>().startPolling();
 
     _pages = _isOrganization
         ? [
@@ -49,6 +51,14 @@ class _MainpageState extends State<Mainpage> {
             const CertificatesPage(),
             const ProfilePage(),
           ];
+  }
+
+  @override
+  void dispose() {
+    if (getIt.isRegistered<NotificationStore>()) {
+      getIt<NotificationStore>().stopPolling();
+    }
+    super.dispose();
   }
 
   @override
@@ -127,7 +137,10 @@ class _MainpageState extends State<Mainpage> {
               activeColor: scheme.primary,
               inactiveColor: scheme.onSurfaceVariant,
               border: null,
-              onTap: (idx) => setState(() => _selectedIndex = idx),
+              onTap: (idx) {
+                setState(() => _selectedIndex = idx);
+                getIt<NotificationStore>().refresh(silent: true);
+              },
               items: items,
             ),
           ),
