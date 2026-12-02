@@ -25,7 +25,7 @@ class _VolunteeringPageState extends State<VolunteeringPage> {
   final _addressController = TextEditingController();
   String _district = 'Santiago de Surco';
   final _vacanciesController = TextEditingController(text: '20');
-  String _cause = 'Environment';
+  String _cause = 'Medio Ambiente';
   DateTime _startDate = DateTime.now().add(const Duration(days: 7));
   DateTime _endDate = DateTime.now().add(const Duration(days: 7));
   TimeOfDay _startTime = const TimeOfDay(hour: 9, minute: 0);
@@ -240,15 +240,44 @@ class _VolunteeringPageState extends State<VolunteeringPage> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: _cause,
+                      initialValue: _cause,
+                      isExpanded: true,
                       decoration: InputDecoration(
                         labelText: settings.t('Cause', 'Causa'),
                       ),
-                      items: const [
-                        DropdownMenuItem(value: 'Environment', child: Text('Environment')),
-                        DropdownMenuItem(value: 'Education', child: Text('Education')),
-                        DropdownMenuItem(value: 'Community', child: Text('Community')),
-                        DropdownMenuItem(value: 'Health', child: Text('Health')),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'Medio Ambiente',
+                          child: Text(settings.t('Environment', 'Medio Ambiente')),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Educación',
+                          child: Text(settings.t('Education', 'Educación')),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Comunidad',
+                          child: Text(settings.t('Community', 'Comunidad')),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Salud y Bienestar',
+                          child: Text(settings.t('Health & Wellness', 'Salud y Bienestar')),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Tecnología',
+                          child: Text(settings.t('Technology', 'Tecnología')),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Animales',
+                          child: Text(settings.t('Animals', 'Animales')),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Arte y Cultura',
+                          child: Text(settings.t('Arts & Culture', 'Arte y Cultura')),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Ayuda Humanitaria',
+                          child: Text(settings.t('Humanitarian Aid', 'Ayuda Humanitaria')),
+                        ),
                       ],
                       onChanged: (val) {
                         if (val != null) setState(() => _cause = val);

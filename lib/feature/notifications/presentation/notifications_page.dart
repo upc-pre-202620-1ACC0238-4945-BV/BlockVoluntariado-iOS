@@ -18,7 +18,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
   @override
   void initState() {
     super.initState();
-    getIt<NotificationStore>().refresh();
+    setupDependencies();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        getIt<NotificationStore>().refresh();
+      }
+    });
   }
 
   void _openPreferencesSheet(AppSettings settings, NotificationStore store) {
@@ -125,16 +130,26 @@ class _NotificationsPageState extends State<NotificationsPage> {
                           groupValue: _unreadOnly,
                           children: {
                             false: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 6,
+                                horizontal: 6,
+                              ),
                               child: Text(
                                 '${settings.t('All', 'Todas')} (${store.items.length})',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 12.5),
                               ),
                             ),
                             true: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 6,
+                                horizontal: 6,
+                              ),
                               child: Text(
                                 '${settings.t('Unread', 'No leídas')} (${store.unreadCount})',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 12.5),
                               ),
                             ),

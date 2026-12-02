@@ -162,119 +162,160 @@ class _CertificatesPageState extends State<CertificatesPage> {
 
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          settings.t('Official Volunteering Diploma', 'Diploma Oficial de Voluntariado'),
-          style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                cert.convocatoriaTitle,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.primary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              if (cert.volunteerName != null) ...[
-                Text(
-                  '${settings.t('Awarded to', 'Otorgado a')}: ${cert.volunteerName}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    settings.t(
+                      'Official Volunteering Diploma',
+                      'Diploma Oficial de Voluntariado',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-              ],
-              Text(
-                '${settings.t('Organization', 'Organización')}: ${cert.organizationName}',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                  const SizedBox(height: 12),
+                  Text(
+                    cert.convocatoriaTitle,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  if (cert.volunteerName != null) ...[
+                    Text(
+                      '${settings.t('Awarded to', 'Otorgado a')}: ${cert.volunteerName}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                  ],
+                  Text(
+                    '${settings.t('Organization', 'Organización')}: ${cert.organizationName}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (locationParts.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      '${settings.t('Location', 'Lugar')}: ${locationParts.join(' · ')}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  if (scheduleParts.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      '${settings.t('Schedule', 'Jornada')}: ${scheduleParts.join(' · ')}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Text(
+                    '${cert.accreditedHours} ${settings.t('accredited hours', 'horas acreditadas')} · ${settings.t('Issued', 'Emisión')}: ${cert.issuedAt}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: scheme.outlineVariant),
+                    ),
+                    child: SizedBox(
+                      width: 168,
+                      height: 168,
+                      child: QrImageView(
+                        data: qrPayload,
+                        version: QrVersions.auto,
+                        size: 168,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    cert.verificationMethod,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: BvColors.success,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    cert.verificationHash,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontFamily: 'Courier',
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () {
+                          Clipboard.setData(
+                            ClipboardData(text: cert.verificationHash),
+                          );
+                          Navigator.of(ctx).pop();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                settings.t(
+                                  'Hash copied to clipboard.',
+                                  'Hash copiado.',
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                        child: Text(settings.t('Copy Hash', 'Copiar Hash')),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        child: Text(settings.t('Close', 'Cerrar')),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              if (locationParts.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                Text(
-                  '${settings.t('Location', 'Lugar')}: ${locationParts.join(' · ')}',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-                ),
-              ],
-              if (scheduleParts.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                Text(
-                  '${settings.t('Schedule', 'Jornada')}: ${scheduleParts.join(' · ')}',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-                ),
-              ],
-              const SizedBox(height: 6),
-              Text(
-                '${cert.accreditedHours} ${settings.t('accredited hours', 'horas acreditadas')} · ${settings.t('Issued', 'Emisión')}: ${cert.issuedAt}',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: scheme.outlineVariant),
-                ),
-                child: QrImageView(
-                  data: qrPayload,
-                  version: QrVersions.auto,
-                  size: 168,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                cert.verificationMethod,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: BvColors.success,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                cert.verificationHash,
-                style: const TextStyle(fontSize: 10.5, fontFamily: 'Courier'),
-                textAlign: TextAlign.center,
-              ),
-            ],
+            ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: cert.verificationHash));
-              Navigator.of(ctx).pop();
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    settings.t('Hash copied to clipboard.', 'Hash copiado.'),
-                  ),
-                ),
-              );
-            },
-            child: Text(settings.t('Copy Hash', 'Copiar Hash')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(settings.t('Close', 'Cerrar')),
-          ),
-        ],
       ),
     );
   }

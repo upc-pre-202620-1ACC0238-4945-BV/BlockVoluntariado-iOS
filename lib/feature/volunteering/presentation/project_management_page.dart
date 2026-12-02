@@ -112,23 +112,56 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
         _project.distrito.trim().isNotEmpty ? _project.distrito.trim() : 'Miraflores';
     final addressCtrl = TextEditingController(text: _project.ubicacion);
     final vacanciesCtrl = TextEditingController(text: _project.totalVacantes);
-    final startDateCtrl = TextEditingController(
-      text: _project.fecha?.isNotEmpty == true
-          ? _project.fecha!
-          : DateTime.now().toIso8601String().split('T').first,
+
+    DateTime parseDateOrDefault(String? raw, DateTime fallback) {
+      if (raw == null || raw.trim().isEmpty) return fallback;
+      return DateTime.tryParse(raw.trim()) ?? fallback;
+    }
+
+    TimeOfDay parseTimeOrDefault(String? raw, TimeOfDay fallback) {
+      if (raw == null || !raw.contains(':')) return fallback;
+      final parts = raw.trim().split(':');
+      final h = int.tryParse(parts[0]);
+      final m = parts.length > 1 ? int.tryParse(parts[1]) : 0;
+      if (h == null || m == null) return fallback;
+      return TimeOfDay(hour: h.clamp(0, 23), minute: m.clamp(0, 59));
+    }
+
+    String formatDateIso(DateTime d) => d.toIso8601String().split('T').first;
+    String formatTimeHm(TimeOfDay t) =>
+        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+    DateTime startDate = parseDateOrDefault(
+      _project.fecha,
+      DateTime.now().add(const Duration(days: 7)),
     );
-    final endDateCtrl = TextEditingController(
-      text: _project.endDate.isNotEmpty
-          ? _project.endDate
-          : startDateCtrl.text,
+    DateTime endDate = parseDateOrDefault(_project.endDate, startDate);
+    TimeOfDay startTime = parseTimeOrDefault(
+      _project.horaInicio,
+      const TimeOfDay(hour: 9, minute: 0),
     );
-    final startTimeCtrl = TextEditingController(
-      text: _project.horaInicio.isNotEmpty ? _project.horaInicio : '09:00',
+    TimeOfDay endTime = parseTimeOrDefault(
+      _project.horaFin,
+      const TimeOfDay(hour: 13, minute: 0),
     );
-    final endTimeCtrl = TextEditingController(
-      text: _project.horaFin.isNotEmpty ? _project.horaFin : '13:00',
-    );
-    String cause = _project.causaType;
+
+    const causeChoices = [
+      'Medio Ambiente',
+      'Educación',
+      'Comunidad',
+      'Salud y Bienestar',
+      'Tecnología',
+      'Animales',
+      'Arte y Cultura',
+      'Ayuda Humanitaria',
+    ];
+    final availableCauses = <String>{
+      if (_project.causaType.trim().isNotEmpty) _project.causaType.trim(),
+      ...causeChoices,
+    }.toList();
+    String cause = _project.causaType.trim().isNotEmpty
+        ? _project.causaType.trim()
+        : availableCauses.first;
     String? dialogError;
 
     await showDialog<void>(
@@ -156,20 +189,14 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
-                  value: ['Environment', 'Education', 'Community', 'Health', 'Technology']
-                          .contains(cause)
-                      ? cause
-                      : 'Environment',
+                  initialValue: cause,
+                  isExpanded: true,
                   decoration: InputDecoration(
                     labelText: settings.t('Cause', 'Causa'),
                   ),
-                  items: const [
-                    DropdownMenuItem(value: 'Environment', child: Text('Environment')),
-                    DropdownMenuItem(value: 'Education', child: Text('Education')),
-                    DropdownMenuItem(value: 'Community', child: Text('Community')),
-                    DropdownMenuItem(value: 'Health', child: Text('Health')),
-                    DropdownMenuItem(value: 'Technology', child: Text('Technology')),
-                  ],
+                  items: availableCauses
+                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                      .toList(),
                   onChanged: (v) {
                     if (v != null) setDialogState(() => cause = v);
                   },
@@ -204,45 +231,102 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
                 Row(
                   children: [
                     Expanded(
-                      child: TextField(
-                        controller: startDateCtrl,
-                        decoration: InputDecoration(
-                          labelText: settings.t('Start date', 'Fecha inicio'),
-                          hintText: 'YYYY-MM-DD',
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: startDate,
+                            firstDate: DateTime(2024),
+                            lastDate:
+                                DateTime.now().add(const Duration(days: 730)),
+                          );
+                          if (picked != null) {
+                            setDialogState(() {
+                              startDate = picked;
+                              if (endDate.isBefore(picked)) endDate = picked;
+                              dialogError = null;
+                            });
+                          }
+                        },
+                        icon: const Icon(CupertinoIcons.calendar, size: 15),
+                        label: Text(
+                          formatDateIso(startDate),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: TextField(
-                        controller: endDateCtrl,
-                        decoration: InputDecoration(
-                          labelText: settings.t('End date', 'Fecha fin'),
-                          hintText: 'YYYY-MM-DD',
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: endDate.isBefore(startDate)
+                                ? startDate
+                                : endDate,
+                            firstDate: startDate,
+                            lastDate:
+                                DateTime.now().add(const Duration(days: 730)),
+                          );
+                          if (picked != null) {
+                            setDialogState(() {
+                              endDate = picked;
+                              dialogError = null;
+                            });
+                          }
+                        },
+                        icon: const Icon(CupertinoIcons.calendar, size: 15),
+                        label: Text(
+                          formatDateIso(endDate),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
-                      child: TextField(
-                        controller: startTimeCtrl,
-                        decoration: InputDecoration(
-                          labelText: settings.t('Start time', 'Hora inicio'),
-                          hintText: '09:00',
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await showTimePicker(
+                            context: ctx,
+                            initialTime: startTime,
+                          );
+                          if (picked != null) {
+                            setDialogState(() {
+                              startTime = picked;
+                              dialogError = null;
+                            });
+                          }
+                        },
+                        icon: const Icon(CupertinoIcons.clock, size: 15),
+                        label: Text(
+                          formatTimeHm(startTime),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: TextField(
-                        controller: endTimeCtrl,
-                        decoration: InputDecoration(
-                          labelText: settings.t('End time', 'Hora fin'),
-                          hintText: '13:00',
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await showTimePicker(
+                            context: ctx,
+                            initialTime: endTime,
+                          );
+                          if (picked != null) {
+                            setDialogState(() {
+                              endTime = picked;
+                              dialogError = null;
+                            });
+                          }
+                        },
+                        icon: const Icon(CupertinoIcons.clock, size: 15),
+                        label: Text(
+                          formatTimeHm(endTime),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ),
@@ -268,13 +352,13 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
             ),
             FilledButton(
               onPressed: () async {
-                final sDate = startDateCtrl.text.trim();
-                final eDate = endDateCtrl.text.trim().isEmpty
-                    ? sDate
-                    : endDateCtrl.text.trim();
-                final sTime = startTimeCtrl.text.trim();
-                final eTime = endTimeCtrl.text.trim();
-                if (eDate.compareTo(sDate) < 0) {
+                final sDate = formatDateIso(startDate);
+                final eDate = formatDateIso(endDate);
+                final sTime = formatTimeHm(startTime);
+                final eTime = formatTimeHm(endTime);
+                final startMinutes = startTime.hour * 60 + startTime.minute;
+                final endMinutes = endTime.hour * 60 + endTime.minute;
+                if (endDate.isBefore(startDate)) {
                   setDialogState(() {
                     dialogError = settings.t(
                       'End date cannot precede start date.',
@@ -283,7 +367,7 @@ class _ProjectManagementPageState extends State<ProjectManagementPage> {
                   });
                   return;
                 }
-                if (eDate == sDate && eTime.compareTo(sTime) <= 0) {
+                if (sDate == eDate && endMinutes <= startMinutes) {
                   setDialogState(() {
                     dialogError = settings.t(
                       'End time must be after start time.',
