@@ -349,6 +349,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
                                       item.id,
                                       created.status,
                                     );
+                                    widget.viewModel.loadVolunteering();
                                     if (!ctx.mounted) return;
                                     Navigator.of(ctx).pop();
                                     ScaffoldMessenger.of(context).showSnackBar(
@@ -748,6 +749,10 @@ class _HostOrganizationAndRatingsSectionState
   List<ParticipantRatingSummary> _participants = const [];
   bool _canRateParticipants = false;
 
+  bool get _isOwnProject =>
+      widget.currentUserId != null &&
+      widget.currentUserId == widget.organizationId;
+
   @override
   void initState() {
     super.initState();
@@ -767,25 +772,24 @@ class _HostOrganizationAndRatingsSectionState
           .getOrganizationProfileByUserId(widget.organizationId);
     } catch (_) {}
 
-    try {
-      orgReviews =
-          await getIt<EvaluacionApi>().getReviewsByTarget(widget.organizationId);
-    } catch (_) {}
+    if (!widget.isOrganization || _isOwnProject) {
+      try {
+        orgReviews = await getIt<EvaluacionApi>()
+            .getReviewsByTarget(widget.organizationId);
+      } catch (_) {}
+    }
 
-    if (widget.isOrganization) {
+    if (widget.isOrganization && _isOwnProject) {
       try {
         participants = await getIt<EvaluacionApi>()
             .getParticipantRatingsByConvocatoria(widget.convocatoriaId);
       } catch (_) {}
 
-      if (widget.currentUserId != null &&
-          widget.currentUserId == widget.organizationId) {
-        try {
-          final activity = await getIt<OrganizationActivityApi>()
-              .getByConvocatoria(widget.convocatoriaId);
-          canRate = activity?.status == 'COMPLETADA';
-        } catch (_) {}
-      }
+      try {
+        final activity = await getIt<OrganizationActivityApi>()
+            .getByConvocatoria(widget.convocatoriaId);
+        canRate = activity?.status == 'COMPLETADA';
+      } catch (_) {}
     }
 
     if (!mounted) return;
@@ -1034,83 +1038,112 @@ class _HostOrganizationAndRatingsSectionState
                 ],
               ],
               const SizedBox(height: 10),
-              Text(
-                settings.t(
-                  'Student Reviews (${_orgReviews.length})',
-                  'Calificaciones de estudiantes (${_orgReviews.length})',
-                ),
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.primary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              if (_orgReviews.isEmpty)
+              if (!widget.isOrganization || _isOwnProject) ...[
                 Text(
                   settings.t(
-                    'No student reviews yet.',
-                    'Aún no tiene calificaciones de estudiantes.',
+                    'Student Reviews (${_orgReviews.length})',
+                    'Calificaciones de estudiantes (${_orgReviews.length})',
+                  ),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.primary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                if (_orgReviews.isEmpty)
+                  Text(
+                    settings.t(
+                      'No student reviews yet.',
+                      'Aún no tiene calificaciones de estudiantes.',
+                    ),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  )
+                else
+                  ..._orgReviews.take(5).map(
+                        (r) => Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      r.displayAuthor,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: scheme.onSurface,
+                                      ),
+                                    ),
+                                  ),
+                                  const Icon(
+                                    CupertinoIcons.star_fill,
+                                    size: 12,
+                                    color: BvColors.orange,
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    '${r.score}/5',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: scheme.onSurface,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (r.evaluadorUsername != null &&
+                                  r.evaluadorUsername!.isNotEmpty)
+                                Text(
+                                  '@${r.evaluadorUsername} · ${r.fecha}',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                )
+                              else
+                                Text(
+                                  r.fecha,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              if (r.feedback != null && r.feedback!.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    r.feedback!,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: scheme.onSurface,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+              ] else
+                Text(
+                  settings.t(
+                    'Reviews and participant lists are only shown for your own NGO projects.',
+                    'Los comentarios y participantes solo se muestran en proyectos propios de tu ONG.',
                   ),
                   style: TextStyle(
                     fontSize: 12,
                     color: scheme.onSurfaceVariant,
                   ),
-                )
-              else
-                ..._orgReviews.take(5).map(
-                      (r) => Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    r.evaluadorUsername != null &&
-                                            r.evaluadorUsername!.isNotEmpty
-                                        ? '${r.displayAuthor} (@${r.evaluadorUsername})'
-                                        : r.displayAuthor,
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w500,
-                                      color: scheme.onSurface,
-                                    ),
-                                  ),
-                                ),
-                                const Icon(
-                                  CupertinoIcons.star_fill,
-                                  size: 12,
-                                  color: BvColors.orange,
-                                ),
-                                const SizedBox(width: 2),
-                                Text(
-                                  '${r.score}/5',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: scheme.onSurface,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (r.feedback != null && r.feedback!.isNotEmpty)
-                              Text(
-                                r.feedback!,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
+                ),
             ],
           ),
         ),
-        if (widget.isOrganization) ...[
+        if (widget.isOrganization && _isOwnProject) ...[
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(12),

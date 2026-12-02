@@ -10,9 +10,12 @@ import 'package:block_voluntariado/feature/certificates/domain/digital_certifica
 import 'package:block_voluntariado/feature/certificates/infrastructure/certificate_api.dart';
 import 'package:block_voluntariado/feature/certificates/infrastructure/evaluacion_api.dart';
 import 'package:block_voluntariado/feature/discovery/domain/volunteering.dart';
+import 'package:block_voluntariado/feature/discovery/domain/volunteering_repository.dart';
+import 'package:block_voluntariado/feature/discovery/application/get_volunteering_use_case.dart';
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_api.dart';
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_dao.dart';
 import 'package:block_voluntariado/feature/discovery/infrastructure/volunteering_repository_impl.dart';
+import 'package:block_voluntariado/feature/discovery/presentation/discovery_view_model.dart';
 import 'package:block_voluntariado/feature/notifications/infrastructure/notification_api.dart';
 import 'package:block_voluntariado/feature/profile/domain/organization_profile.dart';
 import 'package:block_voluntariado/feature/profile/domain/volunteer_profile.dart';
@@ -811,6 +814,26 @@ void main() {
       final notifs = await notificationApi.getUserNotifications(12);
       expect(notifs.length, equals(1));
       expect(notifs.first.isRead, isFalse);
+
+      final repo = Volunteeringrepositoryimpl(dao: _InMemoryVolunteeringDao());
+      final vm = DiscoveryViewModel(useCase: GetVolunteeringUseCase(repository: repo));
+      vm.volunteering = [
+        const Volunteering(
+          id: 7,
+          organizationId: 2,
+          titulo: 'AprendeMas',
+          descripcion: 'Tutoring',
+          totalVacantes: '5',
+          ocupadas: '1',
+          fecha: '2026-12-10',
+          ubicacion: 'Lima',
+          image: 'assets/images/volunteering_1.png',
+          vacantes: 4,
+        ),
+      ];
+      vm.markApplied(7, 'PENDIENTE');
+      expect(vm.volunteering.first.ocupadas, equals('2'));
+      expect(vm.volunteering.first.availableVacancies, equals(3));
     });
   });
 }

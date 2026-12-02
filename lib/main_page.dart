@@ -31,7 +31,11 @@ class _MainpageState extends State<Mainpage> {
     setupDependencies();
     _discoveryViewModel = getIt<DiscoveryViewModel>();
     _isOrganization = getIt<SessionManager>().current?.isOrganization ?? false;
-    getIt<NotificationStore>().startPolling();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        getIt<NotificationStore>().startPolling();
+      }
+    });
 
     _pages = _isOrganization
         ? [
@@ -139,6 +143,9 @@ class _MainpageState extends State<Mainpage> {
               border: null,
               onTap: (idx) {
                 setState(() => _selectedIndex = idx);
+                if (idx == 0) {
+                  _discoveryViewModel.loadVolunteering();
+                }
                 getIt<NotificationStore>().refresh(silent: true);
               },
               items: items,
